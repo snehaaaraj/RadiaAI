@@ -408,6 +408,7 @@ export default function DeltaReview() {
             status={activeResult.overall}
             findings={activeResult.reviewed_requirements.flatMap(r => r.findings)}
             reviewId={activeResult.review_id}
+            durationMs={activeResult.duration_ms}
             metadata={[
               { label: 'Specification', value: specificationId || 'Not provided' },
               { label: 'Changed items', value: activeResult.reviewed_requirements.length },

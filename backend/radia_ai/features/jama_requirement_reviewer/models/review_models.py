@@ -530,6 +530,9 @@ class RequirementReviewResponse(BaseModel):
             "review itself did not complete."
         ),
     )
+    duration_ms: int | None = Field(
+        default=None, description="Wall-clock time the server spent running the review."
+    )
 
 
 class DeltaChangeSummary(BaseModel):
@@ -583,3 +586,6 @@ class DeltaReviewResponse(BaseModel):
     change_summary: DeltaChangeSummary
     reviewed_requirements: list[DeltaRequirementReviewResult] = Field(default_factory=list)
     determinism: DeterminismContext
+    duration_ms: int | None = Field(
+        default=None, description="Wall-clock time the server spent running the review."
+    )

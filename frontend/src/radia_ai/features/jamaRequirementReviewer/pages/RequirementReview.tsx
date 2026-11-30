@@ -479,6 +479,7 @@ export default function RequirementReview() {
             status={activeResult.overall}
             findings={activeResult.findings}
             reviewId={activeResult.review_id}
+            durationMs={activeResult.duration_ms}
             metadata={[
               { label: 'Requirement ID', value: requirementId || 'Not provided' },
               { label: 'Level', value: requirementLevel },

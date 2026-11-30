@@ -127,6 +127,7 @@ class ReviewHistoryEntry(BaseModel):
     jama_item_id: int | None = None
     jama_modified_date: str | None = None
     jama_write: JamaWriteRecord | None = None
+    duration_ms: int | None = None
 
 
 class ReviewHistoryListResponse(BaseModel):
@@ -160,6 +161,7 @@ def create_requirement_history_entry(
         final_recommendation=response.final_recommendation,
         jama_item_id=jama_item_id,
         jama_modified_date=jama_modified_date,
+        duration_ms=response.duration_ms,
     )
 
 
@@ -191,6 +193,7 @@ def create_delta_history_entry(
         findings=findings,
         determinism=response.determinism,
         finding_to_requirement_map=finding_to_requirement_map,
+        duration_ms=response.duration_ms,
     )
 
 

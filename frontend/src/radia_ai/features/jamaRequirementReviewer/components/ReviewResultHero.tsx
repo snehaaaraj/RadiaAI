@@ -6,6 +6,7 @@ import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { FindingSeverity, ReviewFinding, ReviewStatus } from '@/types/api';
+import { formatReviewDuration } from '@/radia_ai/features/jamaRequirementReviewer/utils/reviewDuration';
 import { ReviewQualityBand } from './ReviewQualityBand';
 import { ReviewStatusChip } from './ReviewStatusChip';
 
@@ -18,6 +19,7 @@ interface ReviewResultHeroProps {
   findings: ReviewFinding[];
   reviewId?: string | null;
   metadata?: Array<{ label: string; value: string | number }>;
+  durationMs?: number | null;
 }
 
 export function ReviewResultHero({
@@ -27,6 +29,7 @@ export function ReviewResultHero({
   findings,
   reviewId,
   metadata = [],
+  durationMs,
 }: ReviewResultHeroProps) {
   return (
     <Paper
@@ -56,6 +59,9 @@ export function ReviewResultHero({
               {metadata.map((item) => (
                 <Chip key={item.label} label={`${item.label}: ${item.value}`} variant="outlined" size="small" />
               ))}
+              {durationMs != null && (
+                <Chip label={`Time taken: ${formatReviewDuration(durationMs)}`} variant="outlined" size="small" />
+              )}
               {reviewId && <Chip label={`Review ID: ${reviewId}`} variant="outlined" size="small" />}
             </Stack>
           </Stack>

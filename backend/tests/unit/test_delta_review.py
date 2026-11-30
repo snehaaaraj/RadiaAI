@@ -69,4 +69,6 @@ def test_delta_review_is_deterministic(client: TestClient) -> None:
     second_data = second.json()["data"]
     first_data["review_id"] = "<ignored>"
     second_data["review_id"] = "<ignored>"
+    assert isinstance(first_data.pop("duration_ms"), int)
+    assert isinstance(second_data.pop("duration_ms"), int)
     assert first_data == second_data

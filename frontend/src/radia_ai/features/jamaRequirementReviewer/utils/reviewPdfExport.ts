@@ -15,6 +15,7 @@ import type {
 } from '@/types/api';
 import { getReviewQualityScore, getCategoryScore } from '@/utils/reviewQuality';
 import { CONTRIBUTION_STATUS_LABEL, findingSourceLabel } from './recommendationEvidence';
+import { formatReviewDuration } from './reviewDuration';
 
 export interface ReviewPdfMetadataItem {
   label: string;
@@ -285,6 +286,9 @@ function renderSection(doc: jsPDF, section: ReviewPdfSection, cursorY: number, i
     ['Overall score', score.toFixed(1)],
     ['Review ID', section.result.review_id ?? 'N/A'],
     ['Completion', section.result.completion.status],
+    ...(section.result.duration_ms != null
+      ? [['Time taken', formatReviewDuration(section.result.duration_ms)] as [string, string]]
+      : []),
     ...(section.metadata ?? []).map((m): [string, string] => [m.label, String(m.value)]),
   ];
   cursorY = addMetadataTable(doc, cursorY, rows);

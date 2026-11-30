@@ -1,5 +1,7 @@
 """Requirements review endpoints."""
 
+from time import perf_counter
+
 from anyio import to_thread
 from fastapi import APIRouter, Query, Request, status
 
@@ -30,6 +32,11 @@ from radia_ai.features.jama_requirement_reviewer.schemas.review_history import (
 
 router = APIRouter()
 logger = get_logger(__name__)
+
+
+def _elapsed_ms(started: float) -> int:
+    return round((perf_counter() - started) * 1000)
+
 
 # The review pipeline (Azure OpenAI chat completions, AI Search, Blob Storage)
 # uses synchronous SDK clients. Calling them directly from an ``async def``
@@ -76,7 +83,9 @@ async def review_requirement(
     history_service: ReviewHistoryServiceDep,
 ) -> APIResponse[RequirementReviewResponse]:
     logger.info("requirement_review_requested", requirement_id=body.requirement_id or "")
+    started = perf_counter()
     response = await to_thread.run_sync(service.review_requirement, body)
+    response = response.model_copy(update={"duration_ms": _elapsed_ms(started)})
     workflow = ReviewWorkflow.SET if body.source == "set" else ReviewWorkflow.REQUIREMENT
     review_id = await to_thread.run_sync(
         lambda: history_service.record_requirement_review(
@@ -116,7 +125,9 @@ async def review_delta(
         baseline_count=len(body.baseline_requirements),
         updated_count=len(body.updated_requirements),
     )
+    started = perf_counter()
     response = await to_thread.run_sync(service.review_delta, body)
+    response = response.model_copy(update={"duration_ms": _elapsed_ms(started)})
     review_id = await to_thread.run_sync(
         lambda: history_service.record_delta_review(
             subject_id=body.specification_id,

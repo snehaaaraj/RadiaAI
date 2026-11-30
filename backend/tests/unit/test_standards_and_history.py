@@ -21,6 +21,22 @@ def test_get_standards_returns_references(client: TestClient) -> None:
 
 
 @pytest.mark.unit
+def test_requirement_review_reports_and_records_time_taken(client: TestClient) -> None:
+    review = client.post(
+        "/api/v1/review/requirement",
+        json={"requirement_id": "REQ-TIME-1", "text": "The subsystem should respond fast."},
+    ).json()["data"]
+    assert isinstance(review["duration_ms"], int)
+    assert review["duration_ms"] >= 0
+
+    entries = client.get("/api/v1/review/history", params={"workflow": "requirement"}).json()[
+        "data"
+    ]["entries"]
+    entry = next(item for item in entries if item["review_id"] == review["review_id"])
+    assert entry["duration_ms"] == review["duration_ms"]
+
+
+@pytest.mark.unit
 def test_set_review_requests_are_recorded_with_set_workflow(client: TestClient) -> None:
     review_response = client.post(
         "/api/v1/review/requirement",

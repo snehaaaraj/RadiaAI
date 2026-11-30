@@ -425,6 +425,8 @@ export interface RequirementReviewResponse {
   requirement_text?: string | null;
   /** Null when the review did not complete; absent on results stored before synthesis. */
   final_recommendation?: FinalRecommendation | null;
+  /** Server time spent running the review. */
+  duration_ms?: number | null;
 }
 
 export interface DeltaChangeSummary {
@@ -448,6 +450,8 @@ export interface DeltaReviewResponse {
   change_summary: DeltaChangeSummary;
   reviewed_requirements: DeltaRequirementReviewResult[];
   determinism: DeterminismContext;
+  /** Server time spent running the review. */
+  duration_ms?: number | null;
 }
 
 export interface StandardReference {
@@ -537,6 +541,8 @@ export interface ReviewHistoryEntry {
   jama_item_id?: number | null;
   jama_modified_date?: string | null;
   jama_write?: JamaWriteRecord | null;
+  /** Server time spent running the review; absent on entries stored before it was tracked. */
+  duration_ms?: number | null;
 }
 
 export interface ReviewHistoryListResponse {

@@ -543,6 +543,7 @@ export default function SetReview() {
             status={activeResult.overall}
             findings={activeResult.findings}
             reviewId={activeResult.review_id}
+            durationMs={activeResult.duration_ms}
             metadata={[
               { label: 'Requirement ID', value: activeReq?.id ?? 'N/A' },
               { label: 'Title', value: activeReq?.title ?? 'N/A' },
