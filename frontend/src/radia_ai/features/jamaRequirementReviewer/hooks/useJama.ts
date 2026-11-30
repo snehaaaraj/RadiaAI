@@ -69,6 +69,8 @@ export function useJamaRequirement(itemId: number | null) {
     queryKey: ['jama', 'requirement', itemId] as const,
     queryFn: () => fetchJamaRequirement(itemId as number),
     enabled: itemId != null,
+    // The loaded text is already in the review form; refetching on focus would only flash a spinner.
+    refetchOnWindowFocus: false,
     retry: false,
   });
 }

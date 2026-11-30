@@ -204,6 +204,26 @@ describe('Individual Requirement Review - retained Jama input', () => {
       .toHaveValue(normalizeRequirementText(`Title: ${requirement.name}\n\nDescription: ${requirement.description}`));
   });
 
+  it('does not show the loading message while a loaded requirement refreshes in the background', async () => {
+    jama.requirement.mockImplementation((id: number | null) => ({
+      data: id === requirement.id ? requirement : undefined,
+      isFetching: id === requirement.id,
+      isLoading: false,
+    }));
+    localStorage.setItem('requirement-review-form-state', JSON.stringify({
+      requirementId: 'REQ-42',
+      requirementLevel: 'Aircraft',
+      text: '',
+      inputMode: 'jama',
+      uploadedFilename: '',
+      jamaPicker: { projectId: 7, inputValue: 'REQ-42 — Operational Requirements', selectedRequirement: requirement },
+      jamaSource: null,
+    }));
+    render(<RequirementReview />);
+    expect(await screen.findByText(/Loaded REQ-42/)).toBeInTheDocument();
+    expect(screen.queryByText('Loading requirement from Jama…')).not.toBeInTheDocument();
+  });
+
   it.each([7, null])('populates the project after selecting a pasted requirement name (search project ID: %s)', async (projectId) => {
     jama.search.mockReturnValue({
       data: { results: [{ ...requirement, project_id: projectId }] },

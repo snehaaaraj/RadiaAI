@@ -210,7 +210,7 @@ export function JamaRequirementPicker({
         </Alert>
       )}
 
-      {requirementQuery.isFetching && (
+      {requirementQuery.isLoading && (
         <Stack direction="row" spacing={1} alignItems="center">
           <CircularProgress size={16} />
           <Typography variant="caption" color="text.secondary">
