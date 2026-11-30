@@ -108,13 +108,18 @@ assign `Radia.User` for read-only document access and running reviews.
   Admin also sees a **Run by** label on each review with the runner's saved
   name; older entries without a name show **Unknown user**. This label is
   not displayed to Users.
-- The full chat page and floating chat pop-up persist separate conversations
-  in browser localStorage, keyed by the API-verified tenant and object ID.
-  Admin has no special access to anyone else's chats. Conversations survive
-  navigation and reloads in that browser; they are not synchronized across
-  browsers or devices.
-- The previous unscoped pop-up history is not imported, because its owner
-  cannot be verified.
+- The full chat page and floating chat pop-up share one conversation per
+  API-verified tenant and object ID. Chat history is stored in the private
+  `radia-chat-history` Azure Blob container, separate from documents and Jama
+  credentials. Admin has no special access to anyone else's chats. Clients
+  refresh on focus and periodically while open; clearing the conversation
+  affects every deployment using that store. History is kept until cleared,
+  subject to the storage account's backup and versioning policies.
+- Previously browser-local histories are not imported or deleted. The shared
+  conversation starts empty unless it already exists on the server.
+- A storage error is shown in chat, with a retry option. Unsynchronized messages
+  remain in memory and may be lost on reload; an outdated clear request is
+  rejected rather than deleting changes made elsewhere.
 - Switching accounts remounts the authenticated app with a fresh query cache,
   clearing displayed state and cancelling mounted chat streams. Protected
   content is shown only after the API verifies the current account.
@@ -213,6 +218,14 @@ your local `.env`.
   Preview URLs change per deployment, so either use a stable preview alias or
   sign in only on the production URL.
 - Signing keys are cached per serverless instance (`ENTRA_JWKS_CACHE_TTL_SECONDS`).
+- For shared chat with Azure, both backends must use the same Azure Storage
+  account in `AZURE_BLOB_CONNECTION_STRING`, recognize the same Entra tenant
+  and user object IDs, and run a version with the chat history API. The backend
+  creates the private `radia-chat-history` container if needed; the connection
+  must allow container creation and blob reads and writes. Sharing the production
+  storage credentials with Vercel may also grant access to other production data;
+  limit their permissions where possible. Do not copy connection strings into
+  source control.
 
 ### Internal Linux host behind the VPN (planned)
 

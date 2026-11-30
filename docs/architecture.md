@@ -528,6 +528,13 @@ since the last mode boundary are sent as history, so standards answers never lea
 live-data question (or vice versa). In RadiaAI mode, if MCP is disabled or unreachable,
 a fixed "unavailable" message is returned instead of an ungrounded model answer.
 
+Chat page and widget history is stored per verified user in the private
+`radia-chat-history` Blob container. Deployments using the same storage account
+share this conversation, including clears. Clients refresh on focus and every
+10 seconds while open. Existing browser-local chat is left untouched and is not
+automatically imported. See [authentication](authentication.md#user-specific-history)
+for account isolation and deployment requirements.
+
 ### Request flow
 
 ```

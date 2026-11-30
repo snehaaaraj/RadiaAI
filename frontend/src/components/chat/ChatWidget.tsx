@@ -7,7 +7,9 @@
 
 import { useState } from 'react';
 import Badge from '@mui/material/Badge';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Divider from '@mui/material/Divider';
@@ -39,9 +41,8 @@ const WIDGET_WIDTH = 360;
 const WIDGET_HEIGHT = 500;
 const HISTORY_TURNS_SENT_TO_API = 10;
 
-/** Per-turn MCP metadata, kept separately from the persisted chat history so the
- * localStorage schema (ChatMessage: role + content only) never changes shape. */
 interface McpTurnInfo {
+  answer: string;
   usedMcp: boolean;
   sources: ChatSource[];
 }
@@ -51,7 +52,7 @@ export function ChatWidget() {
   const [openCount, setOpenCount] = useState(0);
   const [input, setInput] = useState('');
   const [writePreview, setWritePreview] = useState<JamaWritePreview | null>(null);
-  const { history, setHistory, clearHistory } = useChatHistory();
+  const { history, setHistory, clearHistory, isLoading, isSaving, error, retryHistory } = useChatHistory();
   const [mcpInfoByIndex, setMcpInfoByIndex] = useState<Record<number, McpTurnInfo>>({});
   const { motionPreference } = useAppContext();
   const { isStreaming, streamingText, sendMessage } = useChatStream();
@@ -66,19 +67,19 @@ export function ChatWidget() {
 
   const handleSend = () => {
     const text = input.trim();
-    if (!text || isStreaming) return;
+    if (!text || isStreaming || isLoading || error) return;
     setWritePreview(null);
 
     const plan = planChatSend(history, text, HISTORY_TURNS_SENT_TO_API);
-    const updatedHistory = [...history, { role: 'user' as const, content: text }];
+    const userTurn = { role: 'user' as const, content: text };
     setInput('');
 
     if (plan.kind === 'local') {
-      setHistory([...updatedHistory, { role: 'assistant', content: plan.notice }]);
+      setHistory((prev) => [...prev, userTurn, { role: 'assistant', content: plan.notice }]);
       return;
     }
 
-    setHistory(updatedHistory);
+    setHistory((prev) => [...prev, userTurn]);
 
     sendMessage(
       {
@@ -96,7 +97,7 @@ export function ChatWidget() {
               const index = next.length - 1;
               setMcpInfoByIndex((info) => ({
                 ...info,
-                [index]: { usedMcp: true, sources: data.sources ?? [] },
+                [index]: { answer: data.answer, usedMcp: true, sources: data.sources ?? [] },
               }));
             }
             return next;
@@ -162,7 +163,7 @@ export function ChatWidget() {
                 <Box display="flex" alignItems="center" gap={0.5}>
                   <RadiaModeToggle
                     checked={isRadiaMode}
-                    disabled={isStreaming}
+                    disabled={isStreaming || isLoading || !!error}
                     onChange={(checked) => {
                       setWritePreview(null);
                       setHistory((prev) => changeChatMode(prev, checked ? 'radiaai' : 'standards'));
@@ -173,7 +174,7 @@ export function ChatWidget() {
                       <IconButton
                         size="small"
                         onClick={() => { setWritePreview(null); clearHistory(); }}
-                        disabled={history.length === 0}
+                        disabled={history.length === 0 || isStreaming || isSaving || isLoading || !!error}
                         sx={{ color: 'inherit' }}
                       >
                         <DeleteOutlineIcon fontSize="small" />
@@ -188,6 +189,11 @@ export function ChatWidget() {
                 </Box>
               </Box>
 
+              {error && (
+                <Alert severity="error" action={<Button onClick={retryHistory}>Retry</Button>}>
+                  {error}
+                </Alert>
+              )}
               {/* Conversation area */}
               <ChatConversation key={openCount} padding={1.5} reduceMotion={reduceMotion}>
                 {history.length === 0 && (
@@ -243,7 +249,7 @@ export function ChatWidget() {
                         <MessageText content={turn.content} />
                       </Typography>
                     </Paper>
-                    {mcpInfoByIndex[i]?.usedMcp && (
+                    {mcpInfoByIndex[i]?.usedMcp && mcpInfoByIndex[i].answer === turn.content && (
                       <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" mt={0.5}>
                         <Chip
                           icon={<HubIcon fontSize="small" />}
@@ -272,7 +278,7 @@ export function ChatWidget() {
                   <JamaWriteConfirmation
                     key={writePreview.confirmation_token}
                     preview={writePreview}
-                    disabled={isStreaming}
+                    disabled={isStreaming || isLoading || !!error}
                     onCancel={() => setWritePreview(null)}
                     onError={(message) => {
                       setHistory((prev) => [...prev, { role: 'assistant', content: message }]);
@@ -332,13 +338,13 @@ export function ChatWidget() {
                       handleSend();
                     }
                   }}
-                  disabled={isStreaming}
+                  disabled={isStreaming || isLoading || !!error}
                   size="small"
                 />
                 <IconButton
                   color="primary"
                   onClick={handleSend}
-                  disabled={isStreaming || !input.trim()}
+                  disabled={isStreaming || isLoading || !!error || !input.trim()}
                   sx={{ alignSelf: 'flex-end' }}
                 >
                   <SendIcon fontSize="small" />

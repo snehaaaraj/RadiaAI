@@ -1,180 +1,143 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, CurrentUser } from '@/types/api';
 import { resetChatHistoryCache, useChatHistory } from './useChatHistory';
 
-const auth = vi.hoisted(() => ({ user: undefined as CurrentUser | undefined }));
-vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: () => ({ data: auth.user }),
+const mocks = vi.hoisted(() => ({
+  user: undefined as CurrentUser | undefined,
+  fetch: vi.fn(),
+  append: vi.fn(),
+  clear: vi.fn(),
+}));
+vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ data: mocks.user }) }));
+vi.mock('@/api/chatHistory', () => ({
+  fetchChatHistory: mocks.fetch,
+  appendChatHistory: mocks.append,
+  clearChatHistory: mocks.clear,
 }));
 
 const alice: CurrentUser = {
-  tenant_id: 'tenant-1',
-  user_id: 'alice',
-  display_name: 'Alice',
-  email: 'alice@example.test',
-  roles: ['Radia.User'],
-  auth_method: 'entra',
-  can_manage_documents: false,
-  is_admin: false,
+  tenant_id: 'tenant-1', user_id: 'alice', display_name: 'Alice', email: 'alice@example.test',
+  roles: ['Radia.User'], auth_method: 'entra', can_manage_documents: false, is_admin: false,
 };
-const conversation: ChatMessage[] = [
-  { role: 'user', content: 'My private question' },
-  { role: 'assistant', content: 'My private answer' },
-];
+const question: ChatMessage = { role: 'user', content: 'Private question' };
+const answer: ChatMessage = { role: 'assistant', content: 'Private answer' };
+let remote: Record<string, { messages: ChatMessage[]; revision: string | null }>;
+let operations: Set<string>;
 
-describe('user-scoped chat history', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetChatHistoryCache();
-    auth.user = alice;
+beforeEach(() => {
+  localStorage.clear();
+  resetChatHistoryCache();
+  mocks.user = alice;
+  remote = {};
+  operations = new Set();
+  const key = (identity: { tenant_id: string; user_id: string }) =>
+    JSON.stringify([identity.tenant_id, identity.user_id]);
+  mocks.fetch.mockReset().mockImplementation(async (identity) =>
+    remote[key(identity)] ?? { messages: [], revision: null });
+  mocks.append.mockReset().mockImplementation(async (identity, id, messages: ChatMessage[]) => {
+    const name = key(identity);
+    const previous = remote[name] ?? { messages: [], revision: null };
+    if (!operations.has(id)) {
+      operations.add(id);
+      remote[name] = { messages: [...previous.messages, ...messages], revision: id };
+    }
+    return remote[name];
   });
-
-  it('persists history across remounts', () => {
-    const first = renderHook(() => useChatHistory());
-    act(() => first.result.current.setHistory(conversation));
-    first.unmount();
-    const second = renderHook(() => useChatHistory());
-    expect(second.result.current.history).toEqual(conversation);
+  mocks.clear.mockReset().mockImplementation(async (identity, id, revision) => {
+    const name = key(identity);
+    const previous = remote[name] ?? { messages: [], revision: null };
+    if (revision !== previous.revision) {
+      throw { error: { code: 'CHAT_HISTORY_CONFLICT', message: 'Conflict' } };
+    }
+    operations.add(id);
+    remote[name] = { messages: [], revision: id };
+    return remote[name];
   });
+});
 
-  it('isolates history from users and admins', () => {
-    const { result, rerender } = renderHook(() => useChatHistory());
-    act(() => result.current.setHistory(conversation));
-    const aliceSetter = result.current.setHistory;
-
-    auth.user = { ...alice, user_id: 'bob' };
-    rerender();
-    expect(result.current.history).toEqual([]);
-    act(() => result.current.setHistory([{ role: 'user', content: 'Bob question' }]));
-
-    // A late response from Alice must not enter Bob's conversation.
-    act(() => aliceSetter((previous) => [...previous, { role: 'assistant', content: 'Late answer' }]));
-    expect(result.current.history).toEqual([{ role: 'user', content: 'Bob question' }]);
-
-    auth.user = { ...alice, user_id: 'admin', is_admin: true, roles: ['Radia.Admin', 'Radia.User'] };
-    rerender();
-    expect(result.current.history).toEqual([]);
-    act(() => result.current.setHistory([{ role: 'user', content: 'Admin question' }]));
-
-    auth.user = alice;
-    rerender();
-    expect(result.current.history).toEqual(conversation);
-    auth.user = { ...alice, user_id: 'admin', is_admin: true };
-    rerender();
-    expect(result.current.history).toEqual([{ role: 'user', content: 'Admin question' }]);
-  });
-
-  it('separates identical user IDs in different tenants', () => {
-    const { result, rerender } = renderHook(() => useChatHistory());
-    act(() => result.current.setHistory(conversation));
-    auth.user = { ...alice, tenant_id: 'tenant-2' };
-    rerender();
-    expect(result.current.history).toEqual([]);
-  });
-
-  it('does not expose or write history without a verified user', () => {
-    auth.user = undefined;
-    const { result, rerender } = renderHook(() => useChatHistory());
-    act(() => result.current.setHistory(conversation));
-    expect(result.current.history).toEqual([]);
-    expect(localStorage.length).toBe(0);
-    auth.user = alice;
-    rerender();
-    act(() => result.current.setHistory(conversation));
-    auth.user = undefined;
-    rerender();
-    expect(result.current.history).toEqual([]);
-    auth.user = alice;
-    rerender();
-    expect(result.current.history).toEqual(conversation);
-  });
-
-  it('shares one conversation between the page and the pop-up', () => {
+describe('shared chat history', () => {
+  it('loads remote history, preserves old local history, and shares page and widget state', async () => {
+    localStorage.setItem('radia-chat-history:tenant-1:alice', JSON.stringify([answer]));
+    remote[JSON.stringify(['tenant-1', 'alice'])] = { messages: [question], revision: 'r1' };
     const page = renderHook(() => useChatHistory());
     const widget = renderHook(() => useChatHistory());
-    act(() => page.result.current.setHistory(conversation));
-    expect(widget.result.current.history).toEqual(conversation);
-    act(() => widget.result.current.setHistory((prev) => [...prev, { role: 'user', content: 'Follow-up' }]));
-    expect(page.result.current.history).toEqual([...conversation, { role: 'user', content: 'Follow-up' }]);
-    act(() => widget.result.current.clearHistory());
-    expect(page.result.current.history).toEqual([]);
-  });
-
-  it('records a reply that arrives after the sending surface unmounts', () => {
-    const widget = renderHook(() => useChatHistory());
-    act(() => widget.result.current.setHistory([conversation[0]]));
-    const widgetSetter = widget.result.current.setHistory;
+    await waitFor(() => expect(page.result.current.history).toEqual([question]));
+    act(() => widget.result.current.setHistory((prev) => [...prev, answer]));
+    await waitFor(() => expect(page.result.current.history).toEqual([question, answer]));
+    await waitFor(() => expect(page.result.current.isSaving).toBe(false));
+    expect(localStorage.getItem('radia-chat-history:tenant-1:alice')).toBe(JSON.stringify([answer]));
+    page.unmount();
     widget.unmount();
-    const page = renderHook(() => useChatHistory());
-    act(() => widgetSetter((prev) => [...prev, conversation[1]]));
-    expect(page.result.current.history).toEqual(conversation);
-  });
-
-  it('merges the former separate page and pop-up histories for the same user', () => {
-    const widgetTurn: ChatMessage = { role: 'user', content: 'Pop-up question' };
-    localStorage.setItem('radia-chat-page-history:tenant-1:alice', JSON.stringify(conversation));
-    localStorage.setItem('radia-chat-widget-history:tenant-1:alice', JSON.stringify([widgetTurn]));
-    const { result } = renderHook(() => useChatHistory());
-    expect(result.current.history).toEqual([...conversation, widgetTurn]);
-    expect(localStorage.getItem('radia-chat-page-history:tenant-1:alice')).toBeNull();
-    expect(localStorage.getItem('radia-chat-widget-history:tenant-1:alice')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('radia-chat-history:tenant-1:alice') ?? '[]')).toEqual([
-      ...conversation,
-      widgetTurn,
-    ]);
-  });
-
-  it('does not assign the old shared pop-up history to any user', () => {
-    localStorage.setItem('radia-chat-widget-history', JSON.stringify(conversation));
-    const { result } = renderHook(() => useChatHistory());
-    expect(result.current.history).toEqual([]);
-  });
-
-  it('restores the same user history after signing out and back in', () => {
-    const before = renderHook(() => useChatHistory());
-    act(() => before.result.current.setHistory(conversation));
-    before.unmount();
-
-    // logoutRedirect clears MSAL's session cache and reloads the app.
-    sessionStorage.clear();
     resetChatHistoryCache();
-    auth.user = undefined;
-    const signedOut = renderHook(() => useChatHistory());
-    expect(signedOut.result.current.history).toEqual([]);
-    signedOut.unmount();
-
-    resetChatHistoryCache();
-    auth.user = { ...alice };
-    const after = renderHook(() => useChatHistory());
-    expect(after.result.current.history).toEqual(conversation);
+    const newSession = renderHook(() => useChatHistory());
+    await waitFor(() => expect(newSession.result.current.history).toEqual([question, answer]));
   });
 
-  it('logs malformed stored data instead of rendering it', () => {
-    localStorage.setItem('radia-chat-history:tenant-1:alice', '[{"role":"invalid","content":1}]');
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      const { result } = renderHook(() => useChatHistory());
-      expect(result.current.history).toEqual([]);
-      expect(log).toHaveBeenCalledWith('Unable to load chat history', expect.any(Error));
-    } finally {
-      log.mockRestore();
-    }
+  it('isolates users and tenants and ignores a late setter after an account switch', async () => {
+    const hook = renderHook(() => useChatHistory());
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    act(() => hook.result.current.setHistory([question]));
+    await waitFor(() => expect(hook.result.current.isSaving).toBe(false));
+    const aliceSetter = hook.result.current.setHistory;
+    mocks.user = { ...alice, tenant_id: 'tenant-2' };
+    hook.rerender();
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.history).toEqual([]);
+    act(() => aliceSetter((prev) => [...prev, answer]));
+    expect(hook.result.current.history).toEqual([]);
+    mocks.user = { ...alice, user_id: 'bob', is_admin: true };
+    hook.rerender();
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    expect(hook.result.current.history).toEqual([]);
   });
 
-  it('logs storage failures while retaining the current in-memory conversation', () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('Storage full');
+  it('retains failed changes and retries the same operation without duplicating a lost response', async () => {
+    const append = mocks.append.getMockImplementation();
+    mocks.append.mockImplementationOnce(async (...args) => {
+      await append?.(...args);
+      throw new Error('Connection lost');
     });
-    try {
-      const { result } = renderHook(() => useChatHistory());
-      act(() => result.current.setHistory(conversation));
-      expect(result.current.history).toEqual(conversation);
-      expect(log).toHaveBeenCalledWith('Unable to save chat history', expect.any(Error));
-    } finally {
-      write.mockRestore();
-      log.mockRestore();
-    }
+    const hook = renderHook(() => useChatHistory());
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    act(() => hook.result.current.setHistory([question]));
+    await waitFor(() => expect(hook.result.current.error).toContain('Connection lost'));
+    expect(hook.result.current.history).toEqual([question]);
+    act(() => hook.result.current.retryHistory());
+    await waitFor(() => expect(hook.result.current.isSaving).toBe(false));
+    expect(mocks.append.mock.calls[0][1]).toBe(mocks.append.mock.calls[1][1]);
+    expect(hook.result.current.history).toEqual([question]);
+  });
+
+  it('does not clear messages added elsewhere after the last read', async () => {
+    remote[JSON.stringify(['tenant-1', 'alice'])] = { messages: [question], revision: 'r1' };
+    const hook = renderHook(() => useChatHistory());
+    await waitFor(() => expect(hook.result.current.history).toEqual([question]));
+    remote[JSON.stringify(['tenant-1', 'alice'])] = { messages: [question, answer], revision: 'r2' };
+    act(() => hook.result.current.clearHistory());
+    await waitFor(() => expect(hook.result.current.error).toContain('changed elsewhere'));
+    act(() => hook.result.current.retryHistory());
+    await waitFor(() => expect(hook.result.current.history).toEqual([question, answer]));
+  });
+
+  it('does not replace a newer local update with an older in-flight refresh', async () => {
+    remote[JSON.stringify(['tenant-1', 'alice'])] = { messages: [question], revision: 'r1' };
+    const hook = renderHook(() => useChatHistory());
+    await waitFor(() => expect(hook.result.current.history).toEqual([question]));
+    let resolveRefresh: (value: { messages: ChatMessage[]; revision: string | null }) => void = () => {};
+    mocks.fetch.mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }));
+    act(() => window.dispatchEvent(new Event('focus')));
+    act(() => hook.result.current.setHistory((prev) => [...prev, answer]));
+    await waitFor(() => expect(hook.result.current.isSaving).toBe(false));
+    await act(async () => { resolveRefresh({ messages: [question], revision: 'r1' }); });
+    expect(hook.result.current.history).toEqual([question, answer]);
+  });
+
+  it('reports load failures instead of showing an empty successful conversation', async () => {
+    mocks.fetch.mockRejectedValueOnce(new Error('Storage unavailable'));
+    const hook = renderHook(() => useChatHistory());
+    await waitFor(() => expect(hook.result.current.error).toContain('Storage unavailable'));
+    act(() => hook.result.current.retryHistory());
+    await waitFor(() => expect(hook.result.current.error).toBeNull());
   });
 });

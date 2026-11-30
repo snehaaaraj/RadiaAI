@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends
 from app.api.v1.endpoints import (
     auth,
     chat,
+    chat_history,
     documents,
     health,
     ingest,
@@ -42,6 +43,9 @@ router.include_router(ingest.webhook_router, prefix="/ingest", tags=["Ingestion"
 # Signed-in Radia users
 router.include_router(auth.router, prefix="/auth", tags=["Auth"], dependencies=_user)
 router.include_router(chat.router, prefix="/chat", tags=["Chat"], dependencies=_user)
+router.include_router(
+    chat_history.router, prefix="/chat/history", tags=["Chat"], dependencies=_user
+)
 router.include_router(search.router, prefix="/search", tags=["Search"], dependencies=_user)
 router.include_router(
     ingest.status_router, prefix="/ingest", tags=["Ingestion"], dependencies=_user

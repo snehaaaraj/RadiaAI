@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Chat from '@/pages/Chat';
 import { ChatWidget } from './ChatWidget';
@@ -7,6 +7,19 @@ import { resetChatHistoryCache } from '@/hooks/useChatHistory';
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   isStreaming: false,
+  history: [] as Array<{ role: 'user' | 'assistant'; content: string }>,
+}));
+
+vi.mock('@/api/chatHistory', () => ({
+  fetchChatHistory: async () => ({ messages: [...mocks.history], revision: 'revision' }),
+  appendChatHistory: async (_identity: unknown, _id: string, messages: typeof mocks.history) => {
+    mocks.history = [...mocks.history, ...messages];
+    return { messages: [...mocks.history], revision: 'revision' };
+  },
+  clearChatHistory: async () => {
+    mocks.history = [];
+    return { messages: [], revision: 'revision' };
+  },
 }));
 
 vi.mock('@/hooks/useCurrentUser', () => ({
@@ -30,6 +43,7 @@ beforeEach(() => {
   resetChatHistoryCache();
   mocks.sendMessage.mockReset();
   mocks.isStreaming = false;
+  mocks.history = [];
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -42,9 +56,10 @@ describe.each(['page', 'widget'] as const)('Jama Connector switch in the %s', (s
     return result;
   }
 
-  it('toggles locally, routes both modes, retains drafts, and restores after remount', () => {
+  it('toggles locally, routes both modes, retains drafts, and restores after remount', async () => {
     const { unmount } = renderChat();
     const toggle = screen.getByRole('switch', { name: 'Jama Connector mode' });
+    await waitFor(() => expect(toggle).toBeEnabled());
     expect(toggle).not.toBeChecked();
     expect(screen.getByText('OFF')).toBeVisible();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft question' } });
@@ -62,7 +77,7 @@ describe.each(['page', 'widget'] as const)('Jama Connector switch in the %s', (s
     unmount();
     resetChatHistoryCache();
     renderChat();
-    expect(screen.getByRole('switch', { name: 'Jama Connector mode' })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Jama Connector mode' })).toBeChecked());
     fireEvent.click(screen.getByRole('switch', { name: 'Jama Connector mode' }));
     expect(screen.getByRole('switch', { name: 'Jama Connector mode' })).not.toBeChecked();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Standards question' } });
@@ -83,6 +98,7 @@ describe.each(['page', 'widget'] as const)('Jama Connector switch in the %s', (s
 
   it('shows a hover hint for the current mode', async () => {
     renderChat();
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Jama Connector mode' })).toBeEnabled());
     const label = screen.getByText('Jama Connector').closest('label');
     expect(label).not.toBeNull();
     if (!label) throw new Error('Jama Connector toggle label is missing');
@@ -96,8 +112,9 @@ describe.each(['page', 'widget'] as const)('Jama Connector switch in the %s', (s
   });
 });
 
-it('shares the selected mode between the page and widget', () => {
+it('shares the selected mode between the page and widget', async () => {
   render(<><Chat /><ChatWidget /></>);
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Jama Connector mode' })).toBeEnabled());
   fireEvent.click(screen.getByRole('switch', { name: 'Jama Connector mode' }));
   fireEvent.click(screen.getByRole('button', { name: 'Open chat' }));
   const toggles = screen.getAllByRole('switch', { name: 'Jama Connector mode' });

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import Box from '@mui/material/Box';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
@@ -29,9 +31,8 @@ interface ConversationTurn {
   content: string;
 }
 
-/** Per-turn MCP metadata, kept separately from the persisted chat history so the
- * localStorage schema (ChatMessage: role + content only) never changes shape. */
 interface McpTurnInfo {
+  answer: string;
   usedMcp: boolean;
   sources: ChatSource[];
 }
@@ -40,27 +41,26 @@ export default function Chat() {
   const { motionPreference } = useAppContext();
   const [input, setInput] = useState('');
   const [writePreview, setWritePreview] = useState<JamaWritePreview | null>(null);
-  const { history, setHistory } = useChatHistory();
+  const { history, setHistory, isLoading, error, retryHistory } = useChatHistory();
   const [mcpInfoByIndex, setMcpInfoByIndex] = useState<Record<number, McpTurnInfo>>({});
   const { isStreaming, streamingText, sendMessage } = useChatStream();
   const isRadiaMode = deriveChatMode(history) === 'radiaai';
 
   const handleSend = () => {
     const text = input.trim();
-    if (!text || isStreaming) return;
+    if (!text || isStreaming || isLoading || error) return;
     setWritePreview(null);
 
     const plan = planChatSend(history, text, HISTORY_TURNS_SENT_TO_API);
     const userTurn: ConversationTurn = { role: 'user', content: text };
-    const updatedHistory = [...history, userTurn];
     setInput('');
 
     if (plan.kind === 'local') {
-      setHistory([...updatedHistory, { role: 'assistant', content: plan.notice }]);
+      setHistory((prev) => [...prev, userTurn, { role: 'assistant', content: plan.notice }]);
       return;
     }
 
-    setHistory(updatedHistory);
+    setHistory((prev) => [...prev, userTurn]);
 
     sendMessage(
       {
@@ -78,7 +78,7 @@ export default function Chat() {
               const index = next.length - 1;
               setMcpInfoByIndex((info) => ({
                 ...info,
-                [index]: { usedMcp: true, sources: data.sources ?? [] },
+                [index]: { answer: data.answer, usedMcp: true, sources: data.sources ?? [] },
               }));
             }
             return next;
@@ -99,7 +99,7 @@ export default function Chat() {
         </Typography>
         <RadiaModeToggle
           checked={isRadiaMode}
-          disabled={isStreaming}
+          disabled={isStreaming || isLoading || !!error}
           onChange={(checked) => {
             setWritePreview(null);
             setHistory((prev) => changeChatMode(prev, checked ? 'radiaai' : 'standards'));
@@ -107,6 +107,11 @@ export default function Chat() {
         />
       </Box>
 
+      {error && (
+        <Alert severity="error" action={<Button onClick={retryHistory}>Retry</Button>}>
+          {error}
+        </Alert>
+      )}
       {/* Conversation area - the only part of this page that scrolls. */}
       <Paper
         variant="outlined"
@@ -154,7 +159,7 @@ export default function Chat() {
                   <MessageText content={turn.content} />
                 </Typography>
               </Paper>
-              {mcpInfoByIndex[i]?.usedMcp && (
+              {mcpInfoByIndex[i]?.usedMcp && mcpInfoByIndex[i].answer === turn.content && (
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" mt={0.5}>
                   <Chip
                     icon={<HubIcon />}
@@ -183,7 +188,7 @@ export default function Chat() {
             <JamaWriteConfirmation
               key={writePreview.confirmation_token}
               preview={writePreview}
-              disabled={isStreaming}
+              disabled={isStreaming || isLoading || !!error}
               onCancel={() => setWritePreview(null)}
               onError={(message) => {
                 setHistory((prev) => [...prev, { role: 'assistant', content: message }]);
@@ -236,13 +241,13 @@ export default function Chat() {
               handleSend();
             }
           }}
-          disabled={isStreaming}
+          disabled={isStreaming || isLoading || !!error}
           size="small"
         />
         <IconButton
           color="primary"
           onClick={handleSend}
-          disabled={isStreaming || !input.trim()}
+          disabled={isStreaming || isLoading || !!error || !input.trim()}
           sx={{ alignSelf: 'flex-end' }}
         >
           <SendIcon />

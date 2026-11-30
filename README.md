@@ -10,6 +10,10 @@ responses automatically. Scroll up to pause following; use the down-arrow button
 to smoothly scroll to the end of the conversation and resume automatic scrolling.
 Reduced-motion preferences use an immediate scroll instead.
 
+Chat history is shared across deployments and devices when their backends use
+the same Azure Storage account and Entra identity. Existing browser-local chat
+is left untouched. See [authentication](docs/authentication.md#user-specific-history).
+
 In Individual Requirement Review, the From Jama search text, selected requirement,
 and project filter are retained when switching input tabs. Clear Review and sign-out
 reset the saved form inputs; signing back in starts with an empty form.
