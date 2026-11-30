@@ -306,6 +306,7 @@ export default function SetReview() {
         .map(({ req, status }) => ({
           requirementId: req.id,
           requirementTitle: req.title,
+          requirementText: reviewText(req),
           result: status.result,
           metadata: [
             { label: 'Requirement ID', value: req.id },
@@ -322,6 +323,7 @@ export default function SetReview() {
     exportReviewToPdf({
       requirementId: activeReq.id,
       requirementTitle: activeReq.title,
+      requirementText: reviewText(activeReq),
       result: activeResult,
       metadata: [
         { label: 'Requirement ID', value: activeReq.id },
@@ -335,7 +337,8 @@ export default function SetReview() {
   const handleExportConsolidatedPdf = () => {
     exportReviewSetToPdf(
       reviewedSections,
-      uploadedFilename ? `set-review-${uploadedFilename.replace(/\.pdf$/i, '')}` : 'set-review'
+      uploadedFilename ? `set-review-${uploadedFilename.replace(/\.pdf$/i, '')}` : 'set-review',
+      { setId, sourceFilename: uploadedFilename || null }
     );
   };
 

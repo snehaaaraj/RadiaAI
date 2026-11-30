@@ -288,6 +288,7 @@ export default function RequirementReview() {
     if (!activeResult) return;
     exportReviewToPdf({
       requirementId: requirementId || 'requirement',
+      requirementText: text,
       result: activeResult,
       metadata: [
         { label: 'Requirement ID', value: requirementId || 'Not provided' },

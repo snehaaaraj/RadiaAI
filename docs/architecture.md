@@ -80,7 +80,11 @@ The frontend is a single-page application built with React and TypeScript.
 - Set review presents results independently for each parsed requirement and reports partial completion
 - Jama requirements can be selected as review inputs; a saved reviewer decision can authorize a guarded Description-only write-back
 - Review history records findings, dispositions, recommendation decisions, and Jama write results
-- Review reports can be exported to PDF
+- Review reports can be exported to PDF. Each requirement section (single review, or every
+  review in a consolidated Set Review PDF) contains the review details, the original Title /
+  Description / Rationale, overall and category scores, the suggested changes, and for each
+  suggestion the Skillz rule document or SharePoint standards document (page, excerpt, link)
+  it came from. Text is mapped to characters the PDF font supports so it always wraps.
 - Chat supports streamed responses as well as the standard response endpoint
 - Settings include per-user Jama account linking, role-gated ingestion, and personal UI preferences
 
