@@ -78,20 +78,33 @@ read-only allowlist to be updated; clients may need to refresh their own cached
 list.
 The gateway sends the delegated bearer token over HTTPS to the backend as part
 of the same Radia resource server; it never sends that token to the private
-MCP service. This does not yet implement OAuth protected-resource discovery,
-client registration, or Claude/VS Code onboarding and must not be exposed for
-production. It does not expose Jama write or preview tools.
+MCP service. The gateway now publishes OAuth 2.0 Protected Resource Metadata at both the
+root well-known path and the endpoint-specific path, and includes the metadata
+URL and required delegated scope in its bearer challenge. The metadata points
+to the configured single-tenant Entra v2.0 authorization server; token issuance
+and redemption remain Entra's responsibility. The gateway requires an explicit
+HTTPS public origin, Entra issuer, and delegated API scope. Client registrations
+and exact redirect URIs must be created in Entra in advance; this gateway does
+not implement dynamic client registration. The metadata and challenge have
+focused automated tests, but real Claude/VS Code sign-in and Entra registration
+are not verified. Do not expose it for production. It does not expose Jama
+write or preview tools.
 
 For isolated testing, configure the backend with `MCP_GATEWAY_ENABLED=true`,
 `MCP_ENABLED=true`, Entra settings, and an HTTPS `MCP_SERVER_URL`. Start the
 separate gateway with `mcp-radia gateway`; it requires
 `RADIA_GATEWAY_BACKEND_URL` (HTTPS), `RADIA_GATEWAY_ALLOWED_HOSTS` (exact,
-comma-separated Host values), and optionally `RADIA_GATEWAY_ALLOWED_ORIGINS`
-(exact, comma-separated origins). Incoming bearer tokens must be intended for
-the Radia backend API and carry its delegated scope and user role. The gateway
-also requires TLS at its ingress; the standalone process itself serves HTTP.
-Do not use the example ACA deployment as it currently points the backend to the
-private MCP service over HTTP.
+comma-separated Host values), `RADIA_GATEWAY_PUBLIC_URL` (HTTPS origin with no
+path and a host present in the allowlist),
+`RADIA_GATEWAY_AUTHORIZATION_SERVER` (the tenant-specific Entra v2.0 issuer),
+and `RADIA_GATEWAY_REQUIRED_SCOPE` (the API's delegated scope). Optionally set
+`RADIA_GATEWAY_ALLOWED_ORIGINS` (exact, comma-separated origins) and
+`RADIA_GATEWAY_RESOURCE_NAME`. Incoming bearer tokens must be intended for the
+Radia backend API and carry its delegated scope and user role. Entra OAuth
+clients and their redirect URIs must be pre-registered; dynamic registration
+is not implemented. The gateway also requires TLS at its ingress; the
+standalone process itself serves HTTP. Do not use the example ACA deployment as
+it currently points the backend to the private MCP service over HTTP.
 
 To enable personal Violet links, set `MCP_VIOLET_PERSONAL_KEYS_ENABLED=true`
 and supply `MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` as a secret on every backend
@@ -114,11 +127,16 @@ implemented and tested in both clients; fail closed where it is unsupported.
 
 Claude remote connectors connect from Anthropic infrastructure, so the public
 HTTPS endpoint and enterprise data-sharing policy need IT approval. VS Code
-supports native remote HTTP MCP configuration. Both clients require compatible
-OAuth discovery, client registration, PKCE, scopes and redirects; existing
-backend bearer validation alone does not provide that onboarding flow. Validate
-the actual Entra and client configuration end to end rather than assuming
-interoperability.
+supports native remote HTTP MCP configuration. Current docs describe using
+Claude's own or pre-registered OAuth client and VS Code's `oauthClientId`
+setting, but Anthropic currently describes custom OAuth client connections as
+access-controlled. If the option is not enabled for the organization, Claude
+may not support the pre-registration-only approach implemented here; dynamic
+registration and Client ID Metadata Documents are not implemented. This
+implementation has only added resource discovery; it has not validated either
+client's full Entra authorization-code/PKCE exchange, redirect registration,
+token audience or scope. Confirm support with the exact client versions and
+tenant configuration before rollout.
 
 For scaling, evaluate stateless transport against the actual tool behavior and
 clients, including write-preview signing, reconnects and multiple replicas.

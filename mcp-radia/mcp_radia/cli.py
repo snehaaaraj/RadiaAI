@@ -84,6 +84,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 app = build_gateway_app(
                     gateway_settings.backend_url,
                     allowed_hosts=[item.strip() for item in hosts.split(",") if item.strip()],
+                    public_url=gateway_settings.public_url,
+                    authorization_server=gateway_settings.authorization_server,
+                    required_scope=gateway_settings.required_scope,
+                    resource_name=gateway_settings.resource_name,
                     allowed_origins=[item.strip() for item in origins.split(",") if item.strip()],
                 )
         except ValueError as exc:

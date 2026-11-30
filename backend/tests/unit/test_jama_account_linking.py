@@ -234,9 +234,12 @@ def test_connection_check_does_not_save_or_replace_credentials(jama_client, entr
     assert response.json()["data"] is True
     assert "alice-client" not in response.text and "alice-secret" not in response.text
     assert jama_client.app.state.jama_blob_store.blobs == before
-    assert jama_client.get("/api/v1/jama/account", headers=_alice(entra_tokens)).json()["data"][
-        "linked"
-    ] is False
+    assert (
+        jama_client.get("/api/v1/jama/account", headers=_alice(entra_tokens)).json()["data"][
+            "linked"
+        ]
+        is False
+    )
 
 
 @pytest.mark.unit

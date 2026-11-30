@@ -12,6 +12,15 @@ from mcp_radia.gateway import GatewayBackend, build_gateway_app
 
 pytestmark = pytest.mark.unit
 
+GATEWAY_CONFIG = {
+    "allowed_hosts": ["gateway.test"],
+    "allowed_origins": ["https://client.test"],
+    "public_url": "https://gateway.test",
+    "authorization_server": "https://login.microsoftonline.com/tenant-id/v2.0",
+    "required_scope": "api://radia-api/access_as_user",
+    "resource_name": "Radia AI MCP",
+}
+
 
 class FakeBackend:
     def __init__(self):
@@ -61,7 +70,7 @@ def fake_backend():
     backend_http = httpx2.AsyncClient(transport=httpx2.MockTransport(fake.handle))
     backend = GatewayBackend("https://backend.test", client=backend_http)
     app = build_gateway_app(
-        "https://backend.test", allowed_hosts=["gateway.test"], backend=backend
+        "https://backend.test", **GATEWAY_CONFIG, backend=backend
     )
     return app, fake, backend_http
 
@@ -130,17 +139,30 @@ async def test_gateway_authenticates_every_request_and_rejects_bad_origin(fake_b
         ):
                 body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
                 headers = {"Accept": "application/json, text/event-stream"}
-                assert (await client.post("https://gateway.test/mcp", json=body, headers=headers)).status_code == 401
+                missing = await client.post("https://gateway.test/mcp", json=body, headers=headers)
+                assert missing.status_code == 401
+                expected_challenge = (
+                    'Bearer resource_metadata="https://gateway.test/'
+                    '.well-known/oauth-protected-resource", '
+                    'scope="api://radia-api/access_as_user"'
+                )
+                assert missing.headers["www-authenticate"] == expected_challenge
+                invalid = await client.post(
+                    "https://gateway.test/mcp",
+                    json=body,
+                    headers={**headers, "Authorization": "Bearer invalid"},
+                )
+                assert invalid.status_code == 401
+                assert invalid.headers["www-authenticate"] == expected_challenge
                 assert (
                     await client.post(
-                        "https://gateway.test/mcp", json=body,
-                        headers={**headers, "Authorization": "Bearer invalid"},
-                    )
-                ).status_code == 401
-                assert (
-                    await client.post(
-                        "https://gateway.test/mcp", json=body,
-                        headers={**headers, "Authorization": "Bearer alice-token", "Origin": "https://evil.test"},
+                        "https://gateway.test/mcp",
+                        json=body,
+                        headers={
+                            **headers,
+                            "Authorization": "Bearer alice-token",
+                            "Origin": "https://evil.test",
+                        },
                     )
                 ).status_code == 403
                 assert (
@@ -154,11 +176,81 @@ async def test_gateway_authenticates_every_request_and_rejects_bad_origin(fake_b
         await backend_http.aclose()
 
 
+async def test_resource_metadata_is_public_and_matches_configured_resource(fake_backend):
+    app, fake, backend_http = fake_backend
+    expected = {
+        "resource": "https://gateway.test/mcp",
+        "authorization_servers": ["https://login.microsoftonline.com/tenant-id/v2.0"],
+        "scopes_supported": ["api://radia-api/access_as_user"],
+        "bearer_methods_supported": ["header"],
+        "resource_name": "Radia AI MCP",
+    }
+    try:
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as client,
+        ):
+            root_metadata = await client.get(
+                "https://gateway.test/.well-known/oauth-protected-resource"
+            )
+            path_metadata = await client.get(
+                "https://gateway.test/.well-known/oauth-protected-resource/mcp"
+            )
+            untrusted_host = await client.get(
+                "https://evil.test/.well-known/oauth-protected-resource"
+            )
+            untrusted_origin = await client.get(
+                "https://gateway.test/.well-known/oauth-protected-resource",
+                headers={"Origin": "https://evil.test"},
+            )
+        assert root_metadata.status_code == path_metadata.status_code == 200
+        assert root_metadata.json() == path_metadata.json() == expected
+        assert untrusted_host.status_code == 421
+        assert untrusted_origin.status_code == 403
+        assert not fake.calls
+    finally:
+        await backend_http.aclose()
+
+
 def test_backend_requires_https_and_gateway_requires_host():
     with pytest.raises(ValueError, match="HTTPS"):
         GatewayBackend("http://backend.test")
     with pytest.raises(ValueError, match="host"):
-        build_gateway_app("https://backend.test", allowed_hosts=[])
+        build_gateway_app(
+            "https://backend.test",
+            **{**GATEWAY_CONFIG, "allowed_hosts": []},
+        )
+    with pytest.raises(ValueError, match="included in allowed hosts"):
+        build_gateway_app(
+            "https://backend.test",
+            **{**GATEWAY_CONFIG, "public_url": "https://unlisted.test"},
+        )
+    with pytest.raises(ValueError, match="origin without a path"):
+        build_gateway_app(
+            "https://backend.test",
+            **{**GATEWAY_CONFIG, "public_url": "https://gateway.test/other"},
+        )
+    with pytest.raises(ValueError, match=r"authorization server.*HTTPS"):
+        build_gateway_app(
+            "https://backend.test",
+            **{
+                **GATEWAY_CONFIG,
+                "authorization_server": "http://login.microsoftonline.com/tenant-id/v2.0",
+            },
+        )
+    with pytest.raises(ValueError, match=r"tenant-specific Entra v2\.0"):
+        build_gateway_app(
+            "https://backend.test",
+            **{
+                **GATEWAY_CONFIG,
+                "authorization_server": "https://login.microsoftonline.com/common/v2.0",
+            },
+        )
+    with pytest.raises(ValueError, match="single printable OAuth scope"):
+        build_gateway_app(
+            "https://backend.test",
+            **{**GATEWAY_CONFIG, "required_scope": "api://radia-api/read access"},
+        )
 
 
 async def test_backend_outage_fails_closed():
@@ -167,7 +259,7 @@ async def test_backend_outage_fails_closed():
 
     backend_http = httpx2.AsyncClient(transport=httpx2.MockTransport(unavailable))
     backend = GatewayBackend("https://backend.test", client=backend_http)
-    app = build_gateway_app("https://backend.test", allowed_hosts=["gateway.test"], backend=backend)
+    app = build_gateway_app("https://backend.test", **GATEWAY_CONFIG, backend=backend)
     try:
         async with (
             app.router.lifespan_context(app),

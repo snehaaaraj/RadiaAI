@@ -12,7 +12,8 @@ from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.datastructures import Headers
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
 
 from mcp_radia import __version__
 from mcp_radia.config import ENV_FILE
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
 
     from mcp.server.context import ServerRequestContext
     from starlette.applications import Starlette
+    from starlette.requests import Request
     from starlette.types import ASGIApp, Receive, Scope, Send
 
 
@@ -34,6 +36,10 @@ class GatewaySettings(BaseSettings):
     backend_url: str = ""
     allowed_hosts: str = ""
     allowed_origins: str = ""
+    public_url: str = ""
+    authorization_server: str = ""
+    required_scope: str = ""
+    resource_name: str = "Radia AI MCP"
 
 
 class GatewayBackend:
@@ -70,12 +76,36 @@ class GatewayBackend:
 
 
 class _AuthenticateEveryRequest:
-    def __init__(self, app: ASGIApp, backend: GatewayBackend) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        backend: GatewayBackend,
+        *,
+        metadata_paths: frozenset[str],
+        challenge: str,
+        allowed_hosts: frozenset[str],
+        allowed_origins: frozenset[str],
+    ) -> None:
         self._app = app
         self._backend = backend
+        self._metadata_paths = metadata_paths
+        self._challenge = challenge
+        self._allowed_hosts = allowed_hosts
+        self._allowed_origins = allowed_origins
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        if scope["method"] == "GET" and scope["path"] in self._metadata_paths:
+            headers = Headers(scope=scope)
+            if headers.get("host", "").casefold() not in self._allowed_hosts:
+                await Response("Misdirected request.", status_code=421)(scope, receive, send)
+                return
+            origin = headers.get("origin")
+            if origin and self._allowed_origins and origin not in self._allowed_origins:
+                await Response("Origin not allowed.", status_code=403)(scope, receive, send)
+                return
             await self._app(scope, receive, send)
             return
         authorization = Headers(scope=scope).get("authorization", "")
@@ -84,7 +114,7 @@ class _AuthenticateEveryRequest:
             response = Response(
                 "A delegated user token is required.",
                 status_code=401,
-                headers={"WWW-Authenticate": "Bearer"},
+                headers={"WWW-Authenticate": self._challenge},
             )
             await response(scope, receive, send)
             return
@@ -96,10 +126,10 @@ class _AuthenticateEveryRequest:
             return
         if result.status_code != 200:
             code = result.status_code if result.status_code in (401, 403) else 503
-            headers = {"WWW-Authenticate": "Bearer"} if code == 401 else None
-            await Response("Gateway authorization failed.", status_code=code, headers=headers)(
-                scope, receive, send
-            )
+            response_headers = {"WWW-Authenticate": self._challenge} if code == 401 else None
+            await Response(
+                "Gateway authorization failed.", status_code=code, headers=response_headers
+            )(scope, receive, send)
             return
         await self._app(scope, receive, send)
 
@@ -108,13 +138,47 @@ def build_gateway_app(
     backend_url: str,
     *,
     allowed_hosts: list[str],
+    public_url: str,
+    authorization_server: str,
+    required_scope: str,
+    resource_name: str = "Radia AI MCP",
     allowed_origins: list[str] | None = None,
     backend: GatewayBackend | None = None,
 ) -> Starlette:
-    """Build an opt-in stateless gateway; OAuth discovery is not yet implemented."""
+    """Build the stateless, read-only MCP gateway with Entra OAuth discovery."""
     if not allowed_hosts:
         raise ValueError("At least one gateway host must be configured.")
+    public_origin = _validate_public_origin(public_url, allowed_hosts)
+    issuer = _validate_https_url(authorization_server, "authorization server")
+    issuer_path = [segment for segment in urlsplit(issuer).path.split("/") if segment]
+    if (
+        len(issuer_path) != 2
+        or issuer_path[1].casefold() != "v2.0"
+        or issuer_path[0].casefold() in {"common", "organizations", "consumers"}
+    ):
+        raise ValueError(
+            "The gateway authorization server must be a tenant-specific Entra v2.0 issuer."
+        )
+    scope = required_scope.strip()
+    if not scope or any(ord(char) < 33 or ord(char) > 126 or char in {'"', "\\"} for char in scope):
+        raise ValueError("The gateway OAuth scope must be a single printable OAuth scope.")
+    if not resource_name.strip():
+        raise ValueError("The gateway resource name must not be empty.")
+
     bridge = backend or GatewayBackend(backend_url)
+    resource_url = f"{public_origin}/mcp"
+    metadata_url = f"{public_origin}/.well-known/oauth-protected-resource"
+    metadata_paths = frozenset(
+        {"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"}
+    )
+    metadata = {
+        "resource": resource_url,
+        "authorization_servers": [issuer],
+        "scopes_supported": [scope],
+        "bearer_methods_supported": ["header"],
+        "resource_name": resource_name.strip(),
+    }
+    challenge = f'Bearer resource_metadata="{metadata_url}", scope="{scope}"'
 
     def authorization(ctx: ServerRequestContext[Any]) -> str:
         headers = getattr(ctx.request, "headers", {})
@@ -166,6 +230,13 @@ def build_gateway_app(
             allowed_origins=allowed_origins or [],
         ),
     )
+
+    async def get_resource_metadata(request: Request) -> JSONResponse:
+        return JSONResponse(metadata)
+
+    for path in sorted(metadata_paths):
+        app.router.routes.append(Route(path, get_resource_metadata, methods=["GET"]))
+
     sdk_lifespan = app.router.lifespan_context
 
     @asynccontextmanager
@@ -177,5 +248,40 @@ def build_gateway_app(
             await bridge.close()
 
     app.router.lifespan_context = lifespan
-    app.add_middleware(_AuthenticateEveryRequest, backend=bridge)
+    app.add_middleware(
+        _AuthenticateEveryRequest,
+        backend=bridge,
+        metadata_paths=metadata_paths,
+        challenge=challenge,
+        allowed_hosts=frozenset(host.strip().casefold() for host in allowed_hosts),
+        allowed_origins=frozenset(origin.strip() for origin in (allowed_origins or [])),
+    )
     return app
+
+
+def _validate_https_url(value: str, label: str) -> str:
+    parsed = urlsplit(value.strip())
+    try:
+        _port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"The gateway {label} must use a valid port.") from exc
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(f"The gateway {label} must be an absolute HTTPS URL.")
+    return value.strip().rstrip("/")
+
+
+def _validate_public_origin(value: str, allowed_hosts: list[str]) -> str:
+    origin = _validate_https_url(value, "public URL")
+    parsed = urlsplit(origin)
+    if parsed.path not in ("", "/"):
+        raise ValueError("The gateway public URL must be an HTTPS origin without a path.")
+    if parsed.netloc.casefold() not in {host.strip().casefold() for host in allowed_hosts}:
+        raise ValueError("The gateway public URL host must be included in allowed hosts.")
+    return f"https://{parsed.netloc}"

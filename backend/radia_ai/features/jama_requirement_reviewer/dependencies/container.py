@@ -549,7 +549,11 @@ def get_violet_account_service(request: Request, mcp_client: MCPClientDep) -> Vi
     settings = _resolve_settings(request.app)
     mcp = settings.mcp
     repository = getattr(request.app.state, "violet_credential_repository", None)
-    if repository is None and mcp.violet_personal_keys_enabled and mcp.violet_credential_encryption_key:
+    if (
+        repository is None
+        and mcp.violet_personal_keys_enabled
+        and mcp.violet_credential_encryption_key
+    ):
         blob_client = BlobStorageClient(
             settings.azure_blob.model_copy(
                 update={"container_name": mcp.violet_credential_container_name}

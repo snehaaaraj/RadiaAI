@@ -336,18 +336,48 @@ The separate `mcp-radia gateway` command uses this package's MCP SDK to proxy
 read-only Jama and Violet tools through the Radia backend's delegated-user
 authorization. Configure `RADIA_GATEWAY_BACKEND_URL` as an HTTPS Radia backend
 URL and set `RADIA_GATEWAY_ALLOWED_HOSTS` to exact comma-separated Host values.
-Optionally set `RADIA_GATEWAY_ALLOWED_ORIGINS` to exact browser origins. The
-backend must enable `MCP_GATEWAY_ENABLED`, use Entra authentication and reach
-the private MCP service over HTTPS. Every request is authenticated against the
-backend, which resolves only that user's linked credentials; the private service
+Optionally set `RADIA_GATEWAY_ALLOWED_ORIGINS` to exact browser origins. Also
+configure `RADIA_GATEWAY_PUBLIC_URL` as the external HTTPS origin (without a
+path), `RADIA_GATEWAY_AUTHORIZATION_SERVER` as the single-tenant Entra v2.0
+issuer URL, and `RADIA_GATEWAY_REQUIRED_SCOPE` as the delegated scope exposed by
+the Radia API app registration (for example
+`api://<api-client-id>/access_as_user`). The public URL's host must exactly
+match one of the allowed hosts. Optional `RADIA_GATEWAY_RESOURCE_NAME` defaults
+to `Radia AI MCP`.
+
+The gateway publishes OAuth Protected Resource Metadata at
+`/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-protected-resource/mcp`, and sends a `WWW-Authenticate`
+challenge that points clients to this metadata and the required scope. Entra is
+the authorization server: the gateway does not issue tokens. Every request is
+still checked by the Radia backend for the configured tenant, API audience,
+delegated scope and Radia role. The backend must enable `MCP_GATEWAY_ENABLED`,
+use Entra authentication and reach the private MCP service over HTTPS. It
+resolves only the signed-in user's linked credentials; the private service
 token and caller-supplied identity headers are not forwarded from the client.
 
-This is an experimental transport, not a production client connector:
-OAuth discovery and client registration are not implemented, real Claude and
-VS Code authentication is not verified, and TLS ingress is not provisioned.
-Do not expose it publicly until those controls and the private service's
-encrypted network path have been reviewed. Jama writes remain unavailable.
-See [the centralized MCP assessment](../CENTRALIZED_MCP_ARCHITECTURE.md).
+OAuth clients and their redirect URIs must be pre-registered in the Entra
+tenant; dynamic client registration is not provided. For Claude, use its
+“Use your own OAuth client” option, if available for your organization, and
+register `https://claude.ai/api/mcp/auth_callback` for that client. Anthropic's
+developer documentation currently describes custom OAuth client connections
+as access-controlled; if the option is unavailable, this gateway's
+pre-registration-only flow is not yet a supported Claude setup. For VS Code
+Copilot, configure the HTTP MCP server with its pre-registered `oauthClientId`
+and use the client's authentication prompt. Register the exact redirect URI(s)
+documented by each client in Entra; do not guess or reuse a callback from
+another client.
+
+This remains an experimental gateway, not a production-verified connector.
+Real Claude and VS Code OAuth interoperability, Entra tenant/app registration,
+and TLS ingress have not been tested or provisioned. Do not expose it publicly
+until those controls and the private service's encrypted network path have
+been reviewed. Jama writes remain unavailable.
+See [the centralized MCP assessment](../CENTRALIZED_MCP_ARCHITECTURE.md), the
+[MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization),
+[Claude connector authentication guide](https://claude.com/docs/connectors/building/authentication),
+[VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration),
+and [Microsoft Entra OIDC discovery](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc).
 
 ### Streamable HTTP
 
