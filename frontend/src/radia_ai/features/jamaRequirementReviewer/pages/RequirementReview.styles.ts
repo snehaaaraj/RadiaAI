@@ -26,7 +26,9 @@ export const requirementReviewStyles = {
     justifyContent: 'space-between',
     gap: 1,
     flexWrap: 'wrap',
-    mb: 1.5,
+  } satisfies SxProps<Theme>,
+  levelField: {
+    width: { xs: '100%', md: 'calc(100% * 5 / 12)' },
   } satisfies SxProps<Theme>,
   uploadAlert: {
     py: 0.5,

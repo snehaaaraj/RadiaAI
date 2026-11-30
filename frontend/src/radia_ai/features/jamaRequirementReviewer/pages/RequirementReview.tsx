@@ -239,6 +239,11 @@ export default function RequirementReview() {
     updateFormState({ requirementId: nextId, text: nextText, uploadedFilename: '', jamaSource: nextJamaSource });
   };
 
+  const handleJamaSelectionCleared = () => {
+    setRequirementId('');
+    updateFormState({ requirementId: '' });
+  };
+
   const handleClearAll = () => {
     clearFormState();
     clearPersistedResult();
@@ -255,13 +260,16 @@ export default function RequirementReview() {
     resetJamaWrite();
   };
 
+  // From Jama has no separate ID field: the ID comes from the requirement loaded from Jama.
+  const effectiveRequirementId = inputMode === 'jama' && !jamaSource ? '' : requirementId;
+
   const submitReview = () => {
     if (!text.trim()) return;
     // Only a requirement still loaded from Jama is a valid write-back target.
     const source = inputMode === 'jama' ? jamaSource : null;
     runReview(
       {
-        requirement_id: requirementId || undefined,
+        requirement_id: effectiveRequirementId || undefined,
         requirement_level: requirementLevel,
         text: text.trim(),
         jama_item_id: source?.itemId ?? null,
@@ -287,15 +295,36 @@ export default function RequirementReview() {
   const handleExportPdf = () => {
     if (!activeResult) return;
     exportReviewToPdf({
-      requirementId: requirementId || 'requirement',
+      requirementId: effectiveRequirementId || 'requirement',
       requirementText: text,
       result: activeResult,
       metadata: [
-        { label: 'Requirement ID', value: requirementId || 'Not provided' },
+        { label: 'Requirement ID', value: effectiveRequirementId || 'Not provided' },
         { label: 'Level', value: requirementLevel },
       ],
     });
   };
+
+  const requirementLevelField = (
+    <TextField
+      select
+      size="small"
+      fullWidth
+      label="Requirement Level"
+      value={requirementLevel}
+      onChange={(event) => {
+        const nextValue = normalizeRequirementLevel(event.target.value);
+        setRequirementLevel(nextValue);
+        updateFormState({ requirementLevel: nextValue });
+      }}
+    >
+      {REQUIREMENT_LEVELS.map((level) => (
+        <MenuItem key={level} value={level}>
+          {level}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
 
   return (
     <Stack
@@ -316,100 +345,89 @@ export default function RequirementReview() {
 
       <Paper variant="outlined" sx={requirementReviewStyles.sectionPaper}>
         <Stack spacing={2}>
-          <Grid container spacing={1.5}>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <TextField
-                size="small"
-                fullWidth
-                label="Requirement ID"
-                value={requirementId}
-                onChange={(event) => {
-                  const nextValue = event.target.value;
-                  setRequirementId(nextValue);
-                  updateFormState({ requirementId: nextValue });
-                }}
-                placeholder="REQ-1234"
-              />
-            </Grid>
-            <Grid size={{ xs: 12, md: 3 }}>
-              <TextField
-                select
-                size="small"
-                fullWidth
-                label="Requirement Level"
-                value={requirementLevel}
-                onChange={(event) => {
-                  const nextValue = normalizeRequirementLevel(event.target.value);
-                  setRequirementLevel(nextValue);
-                  updateFormState({ requirementLevel: nextValue });
-                }}
-              >
-                {REQUIREMENT_LEVELS.map((level) => (
-                  <MenuItem key={level} value={level}>
-                    {level}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Grid>
-          </Grid>
-
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={requirementReviewStyles.fieldLabel}>
-              Requirement Text
-            </Typography>
-            <Box sx={requirementReviewStyles.inputModeRow}>
-              <ToggleButtonGroup
-                size="small"
-                value={inputMode}
-                exclusive
-                onChange={(_, value: InputMode | null) => {
-                  if (value) {
-                    setInputMode(value);
-                    updateFormState({ inputMode: value });
-                    if (value === 'paste') {
-                      setUploadedFilename('');
-                      updateFormState({ uploadedFilename: '' });
-                    }
+          <Box sx={requirementReviewStyles.inputModeRow}>
+            <ToggleButtonGroup
+              size="small"
+              value={inputMode}
+              exclusive
+              aria-label="Requirement source"
+              onChange={(_, value: InputMode | null) => {
+                if (value) {
+                  setInputMode(value);
+                  updateFormState({ inputMode: value });
+                  if (value === 'paste') {
+                    setUploadedFilename('');
+                    updateFormState({ uploadedFilename: '' });
                   }
-                }}
-              >
-                <ToggleButton value="paste">Type / Paste</ToggleButton>
-                <ToggleButton value="upload">Upload file</ToggleButton>
-                <ToggleButton value="jama">From Jama</ToggleButton>
-              </ToggleButtonGroup>
-              <Button variant="outlined" color="inherit" onClick={handleClearAll}>
-                Clear Review
-              </Button>
-            </Box>
-
-            {inputMode === 'paste' ? (
-              <TextField
-                fullWidth
-                multiline
-                minRows={5}
-                value={text}
-                onChange={(event) => handleTextChange(event.target.value)}
-                placeholder="The subsystem shall ..."
-              />
-            ) : inputMode === 'upload' ? (
-              <FileUploadZone
-                accept=".txt,.pdf"
-                label="Upload a .pdf or .txt document containing the requirement"
-                onFileContent={handleFileContent}
-                filename={uploadedFilename}
-                onClear={handleClearFile}
-              />
-            ) : (
-              <JamaRequirementPicker
-                state={jamaPicker}
-                onStateChange={setJamaPicker}
-                onRequirementSelected={handleJamaRequirementSelected}
-                disabled={isPending}
-              />
-            )}
+                }
+              }}
+            >
+              <ToggleButton value="paste">Type / Paste</ToggleButton>
+              <ToggleButton value="upload">Upload file</ToggleButton>
+              <ToggleButton value="jama">From Jama</ToggleButton>
+            </ToggleButtonGroup>
+            <Button variant="outlined" color="inherit" onClick={handleClearAll}>
+              Clear Review
+            </Button>
           </Box>
 
-          {uploadedFilename && text.trim() && (
+          {inputMode === 'jama' ? (
+            <JamaRequirementPicker
+              state={jamaPicker}
+              onStateChange={setJamaPicker}
+              onRequirementSelected={handleJamaRequirementSelected}
+              onSelectionCleared={handleJamaSelectionCleared}
+              disabled={isPending}
+            >
+              <Box sx={requirementReviewStyles.levelField}>{requirementLevelField}</Box>
+            </JamaRequirementPicker>
+          ) : (
+            <>
+              <Grid container spacing={1.5}>
+                <Grid size={{ xs: 12, md: 4 }}>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    label="Requirement ID"
+                    value={requirementId}
+                    onChange={(event) => {
+                      const nextValue = event.target.value;
+                      setRequirementId(nextValue);
+                      updateFormState({ requirementId: nextValue });
+                    }}
+                    placeholder="REQ-1234"
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, md: 3 }}>{requirementLevelField}</Grid>
+              </Grid>
+
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={requirementReviewStyles.fieldLabel}>
+                  Requirement Text
+                </Typography>
+                {inputMode === 'paste' ? (
+                  <TextField
+                    fullWidth
+                    multiline
+                    minRows={5}
+                    value={text}
+                    onChange={(event) => handleTextChange(event.target.value)}
+                    placeholder="The subsystem shall ..."
+                  />
+                ) : (
+                  <FileUploadZone
+                    accept=".txt,.pdf"
+                    label="Upload a .pdf or .txt document containing the requirement"
+                    onFileContent={handleFileContent}
+                    filename={uploadedFilename}
+                    onClear={handleClearFile}
+                  />
+                )}
+              </Box>
+            </>
+          )}
+
+          {inputMode === 'upload' && uploadedFilename && text.trim() && (
             <TextField
               fullWidth
               multiline

@@ -117,16 +117,16 @@ describe('Individual Requirement Review - retained Jama input', () => {
   it('retains a pasted search name across input-tab switches, blur, and page remounts', async () => {
     const first = render(<RequirementReview />);
     fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Search Jama requirements' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Requirement ID' }), {
       target: { value: 'Operational Requirements' },
     });
-    fireEvent.blur(screen.getByRole('combobox', { name: 'Search Jama requirements' }));
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' }))
+    fireEvent.blur(screen.getByRole('combobox', { name: 'Requirement ID' }));
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' }))
       .toHaveValue('Operational Requirements');
 
     fireEvent.click(screen.getByRole('button', { name: 'Type / Paste' }));
     fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' }))
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' }))
       .toHaveValue('Operational Requirements');
     await waitFor(() => expect(jama.search).toHaveBeenLastCalledWith(
       expect.objectContaining({ contains: 'Operational Requirements' }),
@@ -134,7 +134,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
 
     first.unmount();
     const second = render(<RequirementReview />);
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' }))
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' }))
       .toHaveValue('Operational Requirements');
     expect(localStorage.getItem('requirement-review-form-state')).not.toContain('Operational Requirements');
 
@@ -142,7 +142,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
     second.unmount();
     resetJamaPickerMemory();
     render(<RequirementReview />);
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' })).toHaveValue('');
   });
 
   it('drops a Jama search saved by earlier builds so it does not survive a refresh', () => {
@@ -155,7 +155,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
       jamaPicker: { projectId: 7, inputValue: 'Operational Requirements', selectedRequirement: null },
     }));
     render(<RequirementReview />);
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' })).toHaveValue('');
     expect(localStorage.getItem('requirement-review-form-state')).not.toContain('jamaPicker');
   });
 
@@ -164,7 +164,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
     fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Jama project' }));
     fireEvent.click(screen.getByRole('option', { name: 'Aircraft' }));
-    const search = screen.getByRole('combobox', { name: 'Search Jama requirements' });
+    const search = screen.getByRole('combobox', { name: 'Requirement ID' });
     fireEvent.change(search, { target: { value: 'Operational' } });
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: /REQ-42/ }));
@@ -173,7 +173,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Upload file' }));
     fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' }))
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' }))
       .toHaveValue('REQ-42 — Operational Requirements');
     expect(screen.getByRole('combobox', { name: 'Jama project' })).toHaveTextContent('Aircraft');
     expect(screen.getByLabelText('Requirement text from Jama (sent to AI)'))
@@ -181,7 +181,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear Review' }));
     fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' })).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Jama project' })).not.toHaveTextContent('Aircraft');
     expect(screen.queryByLabelText('Requirement text from Jama (sent to AI)')).not.toBeInTheDocument();
   });
@@ -191,7 +191,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
     async (editingMode) => {
       render(<RequirementReview />);
       fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
-      const search = screen.getByRole('combobox', { name: 'Search Jama requirements' });
+      const search = screen.getByRole('combobox', { name: 'Requirement ID' });
       fireEvent.change(search, { target: { value: 'Operational' } });
       fireEvent.keyDown(search, { key: 'ArrowDown' });
       fireEvent.click(await screen.findByRole('option', { name: /REQ-42/ }));
@@ -206,7 +206,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
       if (editingMode === 'Type / Paste') {
         fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
       }
-      const searchAgain = screen.getByRole('combobox', { name: 'Search Jama requirements' });
+      const searchAgain = screen.getByRole('combobox', { name: 'Requirement ID' });
       expect(searchAgain).toHaveValue('REQ-42');
       expect(screen.getByRole('combobox', { name: 'Jama project' })).toHaveTextContent('Aircraft');
       expect(screen.queryByText(/Loaded REQ-42/)).not.toBeInTheDocument();
@@ -263,7 +263,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
     jama.requirement.mockReturnValue({ data: undefined });
     const page = render(<RequirementReview />);
     fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
-    const search = screen.getByRole('combobox', { name: 'Search Jama requirements' });
+    const search = screen.getByRole('combobox', { name: 'Requirement ID' });
     fireEvent.change(search, { target: { value: requirement.name } });
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: /REQ-42/ }));
@@ -304,7 +304,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
     fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Jama project' }));
     fireEvent.click(screen.getByRole('option', { name: 'Aircraft' }));
-    const search = screen.getByRole('combobox', { name: 'Search Jama requirements' });
+    const search = screen.getByRole('combobox', { name: 'Requirement ID' });
     fireEvent.change(search, { target: { value: requirement.name } });
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: /REQ-42/ }));
@@ -312,6 +312,32 @@ describe('Individual Requirement Review - retained Jama input', () => {
     fireEvent.click(screen.getByTitle('Clear'));
     expect(search).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Jama project' })).toHaveTextContent('Aircraft');
+  });
+
+  it('uses the Jama search as the Requirement ID field and sends the loaded item ID', async () => {
+    render(<RequirementReview />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Requirement ID' }), { target: { value: 'TYPED-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
+
+    expect(screen.queryByRole('textbox', { name: 'Requirement ID' })).not.toBeInTheDocument();
+    const project = screen.getByRole('combobox', { name: 'Jama project' });
+    const level = screen.getByRole('combobox', { name: 'Requirement Level' });
+    const search = screen.getByRole('combobox', { name: 'Requirement ID' });
+    expect(project.compareDocumentPosition(level) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(level.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'REQ-42' } });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: /REQ-42/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run AI review' }));
+    expect(reviewMutation.mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requirement_id: 'REQ-42', jama_item_id: 42 }),
+      expect.anything(),
+    );
+
+    fireEvent.click(screen.getByTitle('Clear'));
+    fireEvent.click(screen.getByRole('button', { name: 'Type / Paste' }));
+    expect(screen.getByRole('textbox', { name: 'Requirement ID' })).toHaveValue('');
   });
 
   it('restores older saved forms that have no Jama picker state', () => {
@@ -323,6 +349,6 @@ describe('Individual Requirement Review - retained Jama input', () => {
       uploadedFilename: '',
     }));
     render(<RequirementReview />);
-    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' })).toHaveValue('');
   });
 });

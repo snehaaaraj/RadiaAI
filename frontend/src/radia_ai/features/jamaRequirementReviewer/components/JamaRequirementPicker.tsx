@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
@@ -23,9 +23,13 @@ import { SETTINGS_SECTION_IDS } from '@/utils/settingsSections';
 
 interface JamaRequirementPickerProps {
   onRequirementSelected: (requirement: JamaRequirement) => void;
+  /** Called when the user clears the selected requirement from the search field. */
+  onSelectionCleared?: () => void;
   state: JamaRequirementPickerState;
   onStateChange: (state: JamaRequirementPickerState) => void;
   disabled?: boolean;
+  /** Fields rendered between the project filter and the requirement search. */
+  children?: ReactNode;
 }
 
 export interface JamaRequirementPickerState {
@@ -41,9 +45,11 @@ function summaryLabel(summary: JamaRequirementSummary): string {
 
 export function JamaRequirementPicker({
   onRequirementSelected,
+  onSelectionCleared,
   state,
   onStateChange,
   disabled = false,
+  children,
 }: JamaRequirementPickerProps) {
   const { projectId, inputValue, selectedRequirement } = state;
   const [debouncedQuery, setDebouncedQuery] = useState(inputValue.trim());
@@ -149,9 +155,12 @@ export function JamaRequirementPicker({
         ))}
       </TextField>
 
+      {children}
+
       <Autocomplete<JamaRequirementSummary>
         fullWidth
         size="small"
+        autoHighlight
         disabled={disabled}
         value={selectedRequirement}
         inputValue={inputValue}
@@ -168,17 +177,21 @@ export function JamaRequirementPicker({
         onInputChange={(_, value, reason) => {
           if (reason === 'input') onStateChange({ ...state, inputValue: value });
         }}
-        onChange={(_, value) => onStateChange({
-          ...state,
-          projectId: value?.project_id ?? projectId,
-          selectedRequirement: value,
-          inputValue: value ? summaryLabel(value) : '',
-        })}
+        onChange={(_, value) => {
+          onStateChange({
+            ...state,
+            projectId: value?.project_id ?? projectId,
+            selectedRequirement: value,
+            inputValue: value ? summaryLabel(value) : '',
+          });
+          if (!value && selectedRequirement) onSelectionCleared?.();
+        }}
         renderInput={(params) => (
           <TextField
             {...params}
-            label="Search Jama requirements"
-            placeholder="Search by keyword or ID (e.g. braking, REQ-123)"
+            label="Requirement ID"
+            placeholder="Search Jama requirements by ID or title (e.g. WR-ACR-14, braking)"
+            helperText="Pick a match to pull its title, description and rationale from Jama."
             InputProps={{
               ...params.InputProps,
               endAdornment: (
