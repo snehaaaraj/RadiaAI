@@ -353,6 +353,19 @@ class MCPSettings(BaseSettings):
         default=False,
         description="Master switch. Chat behaves exactly as before when false.",
     )
+    violet_personal_keys_enabled: bool = Field(
+        default=False,
+        description="Require a linked personal Violet key for every Violet tool call.",
+    )
+    violet_credential_encryption_key: str = Field(
+        default="",
+        repr=False,
+        description="Fernet key(s) used to encrypt personal Violet credentials.",
+    )
+    violet_credential_container_name: str = Field(
+        default="radia-user-secrets",
+        description="Private blob container for encrypted personal Violet credentials.",
+    )
     server_url: str = Field(
         default="",
         description="mcp-radia Streamable HTTP endpoint, e.g. https://mcp-radia.internal/mcp",

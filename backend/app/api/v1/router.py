@@ -27,6 +27,7 @@ from app.api.v1.endpoints import (
     review,
     search,
     standards,
+    violet,
 )
 from app.core.security import require_admin, require_user
 
@@ -54,6 +55,7 @@ router.include_router(documents.router, prefix="/documents", tags=["Documents"],
 router.include_router(review.router, prefix="/review", tags=["Review"], dependencies=_user)
 router.include_router(standards.router, prefix="/standards", tags=["Standards"], dependencies=_user)
 router.include_router(jama.router, prefix="/jama", tags=["Jama"], dependencies=_user)
+router.include_router(violet.router, prefix="/violet", tags=["Violet"], dependencies=_user)
 
 # Administrators
 router.include_router(ingest.router, prefix="/ingest", tags=["Ingestion"], dependencies=_admin)

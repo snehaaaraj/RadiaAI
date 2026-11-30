@@ -78,6 +78,25 @@ local development. A user who has not linked an account gets
   Keep the key identical across every deployment and instance that shares the
   credential container, or users will appear linked on one and not another.
 
+### Personal Violet accounts
+
+Radia Settings can verify and save a personal Violet API key when
+`MCP_VIOLET_PERSONAL_KEYS_ENABLED=true` and
+`MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` is configured. Verification calls the
+private MCP service's `violet_list_programs` using the submitted key. It checks
+access, not whether the Violet identity matches the Microsoft identity.
+Keys are Fernet-encrypted in `MCP_VIOLET_CREDENTIAL_CONTAINER_NAME` (default
+`radia-user-secrets`), with the tenant-qualified owner inside the ciphertext.
+Use comma-separated keys for rotation, as for Jama; all backend replicas sharing
+the container must use the same keys. An undecryptable link must be replaced.
+
+The backend sends personal keys only over HTTPS, and rejects Violet tool calls
+without a key while personal mode is enabled. Set
+`VIOLET_REQUIRE_USER_API_KEY=true` on the private MCP server too. The default
+shared-key pilot is unchanged when personal mode is disabled. The current ACA
+template uses HTTP and must not be used for this mode without encrypted
+transport. This does not yet enable Claude or VS Code account linking.
+
 ## Roles
 
 Roles are Entra **app roles** on the API app registration. Assign them to users

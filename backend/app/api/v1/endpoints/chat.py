@@ -57,11 +57,13 @@ from app.schemas.common import APIResponse
 from app.services.mcp.client import MCPClientAdapter
 from app.services.mcp.errors import MCPError
 from app.services.mcp.orchestrator import ToolAugmentedAnswer, run_chat_with_tools
+from app.services.mcp.violet_accounts import VioletAccountService
 from radia_ai.features.jama_requirement_reviewer.dependencies.container import (
     JamaAccountServiceDep,
     MCPClientDep,
     RAGServiceDep,
     SettingsDep,
+    VioletAccountServiceDep,
 )
 from radia_ai.features.jama_requirement_reviewer.services.jama_account_service import (
     JamaAccountService,
@@ -105,6 +107,7 @@ async def chat(
     user: RadiaUserDep,
     mcp_client: MCPClientDep,
     jama_account_service: JamaAccountServiceDep,
+    violet_account_service: VioletAccountServiceDep,
 ) -> APIResponse[ChatResponse]:
     """Chat endpoint - standards-document Q&A by default, or live engineering-data Q&A via
     mcp-radia when ``body.mode == "radiaai"`` (the UI's ``/radiaai`` ... ``/exit`` mode)."""
@@ -132,6 +135,7 @@ async def chat(
             body.citation_style,
             chat_model,
             settings,
+            violet_account_service=violet_account_service,
         )
         return APIResponse(
             data=ChatResponse(
@@ -241,6 +245,7 @@ async def chat_stream(
     user: RadiaUserDep,
     mcp_client: MCPClientDep,
     jama_account_service: JamaAccountServiceDep,
+    violet_account_service: VioletAccountServiceDep,
 ) -> StreamingResponse:
     """Streaming counterpart to ``chat()`` - see the route description for the SSE event protocol."""
     logger.info(
@@ -274,6 +279,7 @@ async def chat_stream(
                 body.citation_style,
                 chat_model,
                 settings,
+                violet_account_service=violet_account_service,
             ),
             media_type="text/event-stream",
             headers=sse_headers,
@@ -362,6 +368,7 @@ async def _generate_radiaai(
     citation_style: CitationStyle,
     model: str,
     settings: AppSettings,
+    violet_account_service: VioletAccountService | None = None,
 ) -> ToolAugmentedAnswer:
     """Answer a RadiaAI-mode question from mcp-radia tools only - no standards retrieval.
 
@@ -376,6 +383,11 @@ async def _generate_radiaai(
         return ToolAugmentedAnswer(answer=RADIAAI_UNAVAILABLE_MESSAGE, used_mcp=False)
 
     jama_credentials = jama_account_service.credentials_for(user)
+    violet_api_key = (
+        await to_thread.run_sync(lambda: violet_account_service.credentials_for(user))
+        if violet_account_service is not None
+        else None
+    )
 
     try:
         with anyio.fail_after(_GENERATION_TIMEOUT_SECONDS):
@@ -391,6 +403,7 @@ async def _generate_radiaai(
                 trusted_source_hosts=_trusted_source_hosts(settings),
                 jama_client_id=jama_credentials.client_id if jama_credentials else None,
                 jama_client_secret=jama_credentials.client_secret if jama_credentials else None,
+                violet_api_key=violet_api_key,
                 unavailable_answer=RADIAAI_UNAVAILABLE_MESSAGE,
             )
     except TimeoutError as e:
@@ -508,6 +521,7 @@ async def _stream_radiaai_events(
     citation_style: CitationStyle,
     model: str,
     settings: AppSettings,
+    violet_account_service: VioletAccountService | None = None,
 ) -> AsyncIterator[str]:
     """SSE counterpart to ``_generate_radiaai``.
 
@@ -528,6 +542,7 @@ async def _stream_radiaai_events(
             citation_style,
             model,
             settings,
+            violet_account_service=violet_account_service,
         )
     except ChatTimeoutError:
         yield _sse("error", {"message": "Answer generation timed out. Please try again."})

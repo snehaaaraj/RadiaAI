@@ -1,5 +1,6 @@
 export const SETTINGS_SECTION_IDS = {
   JAMA_ACCOUNT: 'jama-account',
+  VIOLET_ACCOUNT: 'violet-account',
   ATLASSIAN_ACCOUNT: 'atlassian-account',
   DOCUMENT_INGESTION: 'document-ingestion',
   THEME_MODE: 'theme-mode',
@@ -10,6 +11,7 @@ export const SETTINGS_SECTION_IDS = {
 
 export const SETTINGS_SECTION_ITEMS = [
   { id: SETTINGS_SECTION_IDS.JAMA_ACCOUNT, label: 'Jama account' },
+  { id: SETTINGS_SECTION_IDS.VIOLET_ACCOUNT, label: 'Violet account' },
   { id: SETTINGS_SECTION_IDS.ATLASSIAN_ACCOUNT, label: 'Atlassian account' },
   { id: SETTINGS_SECTION_IDS.DOCUMENT_INGESTION, label: 'Document ingestion' },
   { id: SETTINGS_SECTION_IDS.THEME_MODE, label: 'Theme mode' },

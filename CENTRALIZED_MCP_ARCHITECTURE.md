@@ -61,9 +61,22 @@ Focus the external integration on Jama and Violet; leave Jira and Confluence
 unchanged and unavailable externally for now. Users link their Jama API
 credentials in Radia after connecting their MCP client. The selected approach
 for Violet is for each user to link a personal API key stored encrypted in
-Radia. A private per-request Violet key path and a no-shared-key-fallback mode
-are implemented, but Violet account storage, linking and external authentication
-are not. The existing shared-key Violet pilot is not per-user.
+Radia. Radia Settings and both Radia chat paths now support personal Violet
+links when enabled. Verification checks that the key can call `listPrograms`,
+but does not prove that the Violet account matches the Entra user. External MCP
+authentication and account linking from Claude or VS Code are not implemented.
+The existing shared-key Violet pilot remains the default and is not per-user.
+
+To enable personal Violet links, set `MCP_VIOLET_PERSONAL_KEYS_ENABLED=true`
+and supply `MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` as a secret on every backend
+replica. The key is one or more comma-separated Fernet keys (first encrypts,
+all decrypt); `MCP_VIOLET_CREDENTIAL_CONTAINER_NAME` defaults to
+`radia-user-secrets`. Encrypted records bind the key to the tenant-qualified
+user. Removing an old encryption key before re-linking makes those records
+unusable. Set `VIOLET_REQUIRE_USER_API_KEY=true` on the private MCP service as
+well, and ensure the backend reaches it over verified HTTPS. The present ACA
+template uses HTTP and is not ready for personal-key deployment. Neither
+Key Vault envelope encryption nor a production rollout is implemented.
 
 The user requires an explicit Yes click showing the exact before and after
 values inside Claude or VS Code. The current Jama preview binds a token to the

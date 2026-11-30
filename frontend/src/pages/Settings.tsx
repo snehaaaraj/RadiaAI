@@ -27,6 +27,7 @@ import { useAppContext } from '@/context/useAppContext';
 import { HEADER_HEIGHT, ROUTES } from '@/utils/constants';
 import { SETTINGS_SECTION_IDS } from '@/utils/settingsSections';
 import { JamaAccountCard } from '@/radia_ai/features/jamaRequirementReviewer/components/JamaAccountCard';
+import { VioletAccountCard } from '@/components/VioletAccountCard';
 import { getSettingsSectionCardSx, settingsStyles } from './Settings.styles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIngestDocuments } from '@/hooks/useIngestDocuments';
@@ -123,7 +124,7 @@ export default function Settings() {
             Settings
           </Typography>
           <Typography variant="body1" color="text.secondary">
-            Universal Radia AI settings for your Jama account, theme, startup behavior, and
+            Universal Radia AI settings for your Jama and Violet accounts, theme, startup behavior, and
             notifications.
           </Typography>
         </Box>
@@ -144,6 +145,22 @@ export default function Settings() {
                 </Typography>
               </Box>
               <JamaAccountCard />
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+          animate={reduceMotion ? {} : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: 'easeOut', delay: 0.03 }}
+        >
+          <Card id={SETTINGS_SECTION_IDS.VIOLET_ACCOUNT} sx={getSettingsSectionCardSx(HEADER_HEIGHT)}>
+            <CardContent>
+              <Box sx={settingsStyles.sectionHeader}>
+                <LinkIcon color="primary" />
+                <Typography variant="h6" fontWeight={700}>Violet account</Typography>
+              </Box>
+              <VioletAccountCard />
             </CardContent>
           </Card>
         </motion.div>

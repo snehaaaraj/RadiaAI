@@ -26,6 +26,7 @@ from app.core.config import MCPSettings
 from app.core.logging import get_logger
 from app.services.mcp.errors import (
     MCPDisabledError,
+    MCPError,
     MCPToolArgumentsInvalidError,
     MCPToolExecutionError,
     MCPToolNotAllowedError,
@@ -53,6 +54,19 @@ _JAMA_IDENTITY_TOOLS = frozenset({"list_related_items"})
 _CHAT_ARGUMENT_RESTRICTIONS: dict[str, dict[str, tuple[str, ...]]] = {
     "list_related_items": {"system": ("jama",)},
 }
+
+
+def _contains_credential(value: object, credential: str) -> bool:
+    if isinstance(value, str):
+        return credential in value
+    if isinstance(value, dict):
+        return any(
+            _contains_credential(key, credential) or _contains_credential(item, credential)
+            for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(_contains_credential(item, credential) for item in value)
+    return False
 
 
 def _restrict_schema(descriptor: MCPToolDescriptor) -> MCPToolDescriptor:
@@ -168,6 +182,15 @@ class MCPClientAdapter:
         if reads_jama and jama_client_id and jama_client_secret:
             extra_headers[_JAMA_CLIENT_ID_HEADER] = jama_client_id
             extra_headers[_JAMA_CLIENT_SECRET_HEADER] = jama_client_secret
+        if (
+            name.startswith("violet_")
+            and self._settings.violet_personal_keys_enabled
+            and not violet_api_key
+        ):
+            raise MCPToolExecutionError(
+                "Your Violet account is not connected. Connect your personal Violet API key "
+                "in Radia settings."
+            )
         if name.startswith("violet_") and violet_api_key:
             if urlsplit(self._settings.server_url).scheme.lower() != "https":
                 raise MCPUnavailableError(
@@ -181,7 +204,20 @@ class MCPClientAdapter:
                 result = await transport.call_tool(name, arguments, extra_headers=extra_headers)
         except TimeoutError as exc:
             raise MCPUnavailableError(f"Tool '{name}' timed out.") from exc
+        except MCPError as exc:
+            if name.startswith("violet_") and violet_api_key:
+                logger.info("violet_transport_failed", error_type=type(exc).__name__)
+                raise MCPUnavailableError("Violet could not complete the request.") from None
+            raise
 
+        if name.startswith("violet_") and violet_api_key and (
+            violet_api_key in result.text
+            or _contains_credential(result.structured_content, violet_api_key)
+        ):
+            logger.error("violet_tool_response_contained_credential", tool=name)
+            raise MCPToolExecutionError("Violet returned an unsafe response.")
+        if result.is_error and name.startswith("violet_") and violet_api_key:
+            raise MCPToolExecutionError("Violet could not complete the request.")
         if result.is_error:
             raise MCPToolExecutionError(result.text or f"Tool '{name}' failed.")
         return result

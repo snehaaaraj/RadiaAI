@@ -167,6 +167,24 @@ async def test_violet_key_is_not_sent_over_plain_http() -> None:
     assert fake.calls == []
 
 
+async def test_violet_key_is_not_returned_in_structured_tool_results() -> None:
+    key = 'key-with-"quote"'
+    fake = FakeTransport(
+        tools=[MCPToolDescriptor(name="violet_list_programs", description="", input_schema={})],
+        call_results={
+            "violet_list_programs": MCPToolCallResult(
+                text="", is_error=False, structured_content={"nested": [key]}
+            )
+        },
+    )
+    adapter = _adapter_with_fake_transport(
+        _enabled_settings(allowed_tools=["violet_list_programs"]), fake
+    )
+    with pytest.raises(MCPToolExecutionError, match="unsafe response") as error:
+        await adapter.call_tool("violet_list_programs", {}, violet_api_key=key)
+    assert key not in str(error.value)
+
+
 async def test_rejects_a_tool_not_on_the_allowlist_even_if_mcp_radia_advertises_it() -> None:
     fake = FakeTransport(
         tools=[MCPToolDescriptor(name="jira_get_issue", description="", input_schema={})]

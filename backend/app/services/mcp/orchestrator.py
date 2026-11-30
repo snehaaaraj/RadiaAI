@@ -142,6 +142,7 @@ async def run_chat_with_tools(
     trusted_source_hosts: frozenset[str],
     jama_client_id: str | None = None,
     jama_client_secret: str | None = None,
+    violet_api_key: str | None = None,
     unavailable_answer: str | None = None,
 ) -> ToolAugmentedAnswer:
     """Run the bounded tool-augmented chat loop and return the final answer.
@@ -249,6 +250,9 @@ async def run_chat_with_tools(
                         trusted_source_hosts=trusted_source_hosts,
                         jama_client_id=jama_client_id,
                         jama_client_secret=jama_client_secret,
+                        violet_api_key=(
+                            violet_api_key if call.function.name.startswith("violet_") else None
+                        ),
                     )
                     if success:
                         used_mcp = True
@@ -296,6 +300,7 @@ async def _execute_one_tool_call(
     trusted_source_hosts: frozenset[str],
     jama_client_id: str | None,
     jama_client_secret: str | None,
+    violet_api_key: str | None = None,
 ) -> tuple[str, ToolSource | None, bool]:
     """Execute one model-requested tool call, never letting a failure escape as an exception.
 
@@ -320,7 +325,11 @@ async def _execute_one_tool_call(
 
     try:
         result = await mcp_client.call_tool(
-            name, arguments, jama_client_id=jama_client_id, jama_client_secret=jama_client_secret
+            name,
+            arguments,
+            jama_client_id=jama_client_id,
+            jama_client_secret=jama_client_secret,
+            violet_api_key=violet_api_key,
         )
     except MCPError as exc:
         logger.info("mcp_tool_call_failed", tool=name, error_type=type(exc).__name__)

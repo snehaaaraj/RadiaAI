@@ -18,10 +18,10 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from azure.core.exceptions import ResourceNotFoundError
-from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from cryptography.fernet import InvalidToken
 from pydantic import BaseModel
 
-from app.core.exceptions import ConfigurationError
+from app.core.credential_encryption import build_credential_cipher
 from app.core.logging import get_logger
 from radia_ai.features.jama_requirement_reviewer.connectors.jama_client import JamaApiCredentials
 from radia_ai.features.jama_requirement_reviewer.models.jama_models import JamaUserProfile
@@ -57,24 +57,12 @@ class _StoredLink(JamaAccountLink):
     ciphertext: str
 
 
-def _build_cipher(encryption_keys: str) -> MultiFernet:
-    keys = [key.strip() for key in encryption_keys.split(",") if key.strip()]
-    if not keys:
-        raise ConfigurationError("JAMA_CREDENTIAL_ENCRYPTION_KEY is not configured.")
-    try:
-        return MultiFernet([Fernet(key.encode()) for key in keys])
-    except (ValueError, TypeError) as exc:
-        raise ConfigurationError(
-            "JAMA_CREDENTIAL_ENCRYPTION_KEY must be one or more comma-separated Fernet keys."
-        ) from exc
-
-
 class JamaCredentialRepository:
     """Blob-backed store for each user's encrypted Jama API credentials."""
 
     def __init__(self, blob_store: _BlobStore, encryption_keys: str) -> None:
         self._blob = blob_store
-        self._cipher = _build_cipher(encryption_keys)
+        self._cipher = build_credential_cipher(encryption_keys, "JAMA_CREDENTIAL_ENCRYPTION_KEY")
 
     @staticmethod
     def _blob_name(subject_key: str) -> str:

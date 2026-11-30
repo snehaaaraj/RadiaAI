@@ -291,9 +291,12 @@ def _register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         """Convert Pydantic validation errors to a consistent error envelope."""
         errors = exc.errors()
-        if request.url.path.endswith(("/jama/account", "/jama/account/test")):
+        if request.url.path.endswith(
+            ("/jama/account", "/jama/account/test", "/violet/account", "/violet/account/test")
+        ):
             errors = [
-                {key: value for key, value in error.items() if key != "input"} for error in errors
+                {key: value for key, value in error.items() if key not in {"input", "ctx"}}
+                for error in errors
             ]
         logger.info("validation_error", error_count=len(errors))
         return JSONResponse(

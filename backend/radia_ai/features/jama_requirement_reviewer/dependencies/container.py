@@ -29,6 +29,7 @@ from app.ingestion.status_store import IngestionStatusStore
 from app.rag.llm_review_enhancer_v2 import LLMReviewEnhancer
 from app.rag.service import RAGService
 from app.services.mcp.client import MCPClientAdapter
+from app.services.mcp.violet_accounts import VioletAccountService, VioletCredentialRepository
 from radia_ai.features.jama_requirement_reviewer.connectors.jama_client import (
     JamaTokenCache,
 )
@@ -542,6 +543,25 @@ def get_mcp_client(request: Request) -> MCPClientAdapter:
 
 
 MCPClientDep = Annotated[MCPClientAdapter, Depends(get_mcp_client)]
+
+
+def get_violet_account_service(request: Request, mcp_client: MCPClientDep) -> VioletAccountService:
+    settings = _resolve_settings(request.app)
+    mcp = settings.mcp
+    repository = getattr(request.app.state, "violet_credential_repository", None)
+    if repository is None and mcp.violet_personal_keys_enabled and mcp.violet_credential_encryption_key:
+        blob_client = BlobStorageClient(
+            settings.azure_blob.model_copy(
+                update={"container_name": mcp.violet_credential_container_name}
+            )
+        )
+        blob_client.ensure_container()
+        repository = VioletCredentialRepository(blob_client, mcp.violet_credential_encryption_key)
+        request.app.state.violet_credential_repository = repository
+    return VioletAccountService(repository, mcp_client, mcp.violet_personal_keys_enabled)
+
+
+VioletAccountServiceDep = Annotated[VioletAccountService, Depends(get_violet_account_service)]
 
 
 def get_ingestion_service(request: Request) -> IngestionService:
