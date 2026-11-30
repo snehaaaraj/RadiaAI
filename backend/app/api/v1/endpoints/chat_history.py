@@ -77,7 +77,8 @@ class ChatHistoryRepository:
             return StoredHistory.model_validate_json(download.readall()), download.properties.etag
         except ResourceNotFoundError as exc:
             if str(getattr(exc, "error_code", "")) not in (
-                "BlobNotFound", "StorageErrorCode.BLOB_NOT_FOUND"
+                "BlobNotFound",
+                "StorageErrorCode.BLOB_NOT_FOUND",
             ):
                 raise
             return StoredHistory(), None
@@ -100,7 +101,9 @@ class ChatHistoryRepository:
             if operation_id in record.operations:
                 return HistoryData(messages=record.messages, revision=record.revision)
             if messages is None and record.revision != expected_revision:
-                raise ChatHistoryConflict("The conversation changed elsewhere. Review it before clearing.")
+                raise ChatHistoryConflict(
+                    "The conversation changed elsewhere. Review it before clearing."
+                )
             record.messages = [] if messages is None else [*record.messages, *messages]
             record.operations.append(operation_id)
             record.revision = uuid4()
@@ -108,12 +111,15 @@ class ChatHistoryRepository:
                 payload = record.model_dump_json().encode()
                 if etag is None:
                     blob.upload_blob(
-                        payload, overwrite=False,
+                        payload,
+                        overwrite=False,
                         content_settings=ContentSettings(content_type="application/json"),
                     )
                 else:
                     blob.upload_blob(
-                        payload, overwrite=True, etag=etag,
+                        payload,
+                        overwrite=True,
+                        etag=etag,
                         match_condition=MatchConditions.IfNotModified,
                         content_settings=ContentSettings(content_type="application/json"),
                     )
@@ -148,7 +154,8 @@ def get_history(
     _check_identity(user, tenant_id, user_id)
     response.headers["Cache-Control"] = "no-store"
     return APIResponse(
-        data=_repository(request, settings).get(tenant_id, user_id), request_id=request.state.request_id
+        data=_repository(request, settings).get(tenant_id, user_id),
+        request_id=request.state.request_id,
     )
 
 
@@ -157,7 +164,9 @@ def append_history(
     body: AppendHistory, request: Request, user: RadiaUserDep, settings: SettingsDep
 ) -> APIResponse[HistoryData]:
     _check_identity(user, body.tenant_id, body.user_id)
-    data = _repository(request, settings).apply(body.tenant_id, body.user_id, body.operation_id, body.messages)
+    data = _repository(request, settings).apply(
+        body.tenant_id, body.user_id, body.operation_id, body.messages
+    )
     return APIResponse(data=data, request_id=request.state.request_id)
 
 
