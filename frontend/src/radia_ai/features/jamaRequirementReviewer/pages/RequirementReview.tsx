@@ -28,6 +28,12 @@ import {
   REQUIREMENT_REVIEW_RESULT_KEY,
   purgeLegacyReviewResults,
 } from '@/radia_ai/features/jamaRequirementReviewer/persistedReviewKeys';
+import {
+  EMPTY_JAMA_PICKER_STATE,
+  getJamaPickerMemory,
+  resetJamaPickerMemory,
+  setJamaPickerMemory,
+} from '@/radia_ai/features/jamaRequirementReviewer/jamaPickerMemory';
 import { useNavigationGuard } from '@/hooks/useNavigationGuard';
 import { useReviewCompleteSound } from '@/hooks/useReviewCompleteSound';
 import { usePersistentState } from '@/hooks/usePersistentState';
@@ -51,17 +57,10 @@ type RequirementReviewFormState = {
   text: string;
   inputMode: InputMode;
   uploadedFilename: string;
-  jamaPicker?: JamaRequirementPickerState;
   /** The Jama item currently loaded into the form. */
   jamaSource?: JamaSource | null;
   /** The Jama item the displayed review result was run on (the write-back target). */
   reviewedJamaSource?: JamaSource | null;
-};
-
-const EMPTY_JAMA_PICKER_STATE: JamaRequirementPickerState = {
-  projectId: '',
-  inputValue: '',
-  selectedRequirement: null,
 };
 
 const DEFAULT_FORM_STATE: RequirementReviewFormState = {
@@ -70,7 +69,6 @@ const DEFAULT_FORM_STATE: RequirementReviewFormState = {
   text: '',
   inputMode: 'paste',
   uploadedFilename: '',
-  jamaPicker: EMPTY_JAMA_PICKER_STATE,
   jamaSource: null,
   reviewedJamaSource: null,
 };
@@ -97,6 +95,10 @@ export default function RequirementReview() {
   const [reviewedJamaSource, setReviewedJamaSource] = useState<JamaSource | null>(
     formState.reviewedJamaSource ?? null
   );
+  const [jamaPicker, setJamaPicker] = useState<JamaRequirementPickerState>(getJamaPickerMemory);
+  useEffect(() => {
+    setJamaPickerMemory(jamaPicker);
+  }, [jamaPicker]);
 
   const {
     mutate: runReview,
@@ -120,10 +122,18 @@ export default function RequirementReview() {
   // On mount: if disposition was saved last time, clear all review data
   useEffect(() => {
     purgeLegacyReviewResults();
+    // Earlier builds saved the Jama search with the form; it must not outlive a refresh.
+    setFormState((current) => {
+      if (!('jamaPicker' in current)) return current;
+      const next: Record<string, unknown> = { ...current };
+      delete next.jamaPicker;
+      return next as RequirementReviewFormState;
+    });
     if (sessionStorage.getItem(DISPOSITION_SAVED_KEY) === 'true') {
       sessionStorage.removeItem(DISPOSITION_SAVED_KEY);
       clearFormState();
       clearPersistedResult();
+      setJamaPicker(EMPTY_JAMA_PICKER_STATE);
       setRequirementId(DEFAULT_FORM_STATE.requirementId);
       setRequirementLevel(DEFAULT_FORM_STATE.requirementLevel);
       setText(DEFAULT_FORM_STATE.text);
@@ -155,6 +165,7 @@ export default function RequirementReview() {
   useEffect(() => {
     return () => {
       if (isDirtyRef.current) {
+        resetJamaPickerMemory();
         localStorage.removeItem(REQUIREMENT_REVIEW_FORM_KEY);
         localStorage.removeItem(REQUIREMENT_REVIEW_RESULT_KEY);
         sessionStorage.removeItem(DISPOSITION_SAVED_KEY);
@@ -189,22 +200,15 @@ export default function RequirementReview() {
     setText(nextText);
     if (!nextText.trim() && jamaSource) {
       setJamaSource(null);
-      setFormState((current) => {
-        const picker = current.jamaPicker;
-        const selected = picker?.selectedRequirement;
-        return {
-          ...current,
-          text: nextText,
-          jamaSource: null,
-          ...(picker && selected?.id === jamaSource.itemId ? {
-            jamaPicker: {
-              ...picker,
-              selectedRequirement: null,
-              inputValue: selected.document_key || selected.name || '',
-            },
-          } : {}),
-        };
-      });
+      updateFormState({ text: nextText, jamaSource: null });
+      const selected = jamaPicker.selectedRequirement;
+      if (selected?.id === jamaSource.itemId) {
+        setJamaPicker({
+          ...jamaPicker,
+          selectedRequirement: null,
+          inputValue: selected.document_key || selected.name || '',
+        });
+      }
       return;
     }
     updateFormState({ text: nextText });
@@ -239,6 +243,7 @@ export default function RequirementReview() {
     clearFormState();
     clearPersistedResult();
     sessionStorage.removeItem(DISPOSITION_SAVED_KEY);
+    setJamaPicker(EMPTY_JAMA_PICKER_STATE);
     setRequirementId(DEFAULT_FORM_STATE.requirementId);
     setRequirementLevel(DEFAULT_FORM_STATE.requirementLevel);
     setText(DEFAULT_FORM_STATE.text);
@@ -395,8 +400,8 @@ export default function RequirementReview() {
               />
             ) : (
               <JamaRequirementPicker
-                state={formState.jamaPicker ?? EMPTY_JAMA_PICKER_STATE}
-                onStateChange={(jamaPicker) => updateFormState({ jamaPicker })}
+                state={jamaPicker}
+                onStateChange={setJamaPicker}
                 onRequirementSelected={handleJamaRequirementSelected}
                 disabled={isPending}
               />

@@ -15,8 +15,9 @@ the same Azure Storage account and Entra identity. Existing browser-local chat
 is left untouched. See [authentication](docs/authentication.md#user-specific-history).
 
 In Individual Requirement Review, the From Jama search text, selected requirement,
-and project filter are retained when switching input tabs. Clear Review and sign-out
-reset the saved form inputs; signing back in starts with an empty form.
+and project filter are kept in memory only: they survive switching input tabs, browser
+tabs, or app pages, but a page refresh or browser restart starts with an empty search.
+Clear Review and sign-out reset the saved form inputs; signing back in starts with an empty form.
 Selecting a Jama requirement automatically populates its project when available.
 You can still change the project filter manually afterward.
 Clearing imported requirement text deselects the item while retaining its project

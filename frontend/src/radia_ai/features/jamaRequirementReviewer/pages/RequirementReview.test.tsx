@@ -2,6 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JamaRequirement } from '@/types/api';
 import { normalizeRequirementText } from '@/radia_ai/features/jamaRequirementReviewer/utils/requirementNormalization';
+import {
+  resetJamaPickerMemory,
+  setJamaPickerMemory,
+} from '@/radia_ai/features/jamaRequirementReviewer/jamaPickerMemory';
 import RequirementReview from './RequirementReview';
 
 const jama = vi.hoisted(() => ({
@@ -59,6 +63,12 @@ const requirement: JamaRequirement = {
   fields: {},
 };
 
+const pickedInMemory = {
+  projectId: 7,
+  inputValue: 'REQ-42 — Operational Requirements',
+  selectedRequirement: requirement,
+};
+
 describe('Individual Requirement Review - retained Jama input', () => {
   beforeEach(() => {
     reviewMutation.isPending = false;
@@ -66,6 +76,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
     reviewMutation.mutate.mockReset();
     localStorage.clear();
     sessionStorage.clear();
+    resetJamaPickerMemory();
     jama.search.mockReset();
     jama.requirement.mockReset();
     jama.search.mockReturnValue({ data: { results: [requirement] } });
@@ -122,9 +133,30 @@ describe('Individual Requirement Review - retained Jama input', () => {
     ));
 
     first.unmount();
-    render(<RequirementReview />);
+    const second = render(<RequirementReview />);
     expect(screen.getByRole('combobox', { name: 'Search Jama requirements' }))
       .toHaveValue('Operational Requirements');
+    expect(localStorage.getItem('requirement-review-form-state')).not.toContain('Operational Requirements');
+
+    // A browser refresh starts with fresh module memory.
+    second.unmount();
+    resetJamaPickerMemory();
+    render(<RequirementReview />);
+    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' })).toHaveValue('');
+  });
+
+  it('drops a Jama search saved by earlier builds so it does not survive a refresh', () => {
+    localStorage.setItem('requirement-review-form-state', JSON.stringify({
+      requirementId: '',
+      requirementLevel: 'Aircraft',
+      text: '',
+      inputMode: 'jama',
+      uploadedFilename: '',
+      jamaPicker: { projectId: 7, inputValue: 'Operational Requirements', selectedRequirement: null },
+    }));
+    render(<RequirementReview />);
+    expect(screen.getByRole('combobox', { name: 'Search Jama requirements' })).toHaveValue('');
+    expect(localStorage.getItem('requirement-review-form-state')).not.toContain('jamaPicker');
   });
 
   it('retains the selected requirement and project without replacing edited requirement text', async () => {
@@ -196,9 +228,9 @@ describe('Individual Requirement Review - retained Jama input', () => {
       text: '',
       inputMode: 'jama',
       uploadedFilename: '',
-      jamaPicker: { projectId: 7, inputValue: 'REQ-42 — Operational Requirements', selectedRequirement: requirement },
       jamaSource: { itemId: 42, documentKey: 'REQ-42', modifiedDate: null, webUrl: requirement.web_url },
     }));
+    setJamaPickerMemory(pickedInMemory);
     render(<RequirementReview />);
     expect(await screen.findByLabelText('Requirement text from Jama (sent to AI)'))
       .toHaveValue(normalizeRequirementText(`Title: ${requirement.name}\n\nDescription: ${requirement.description}`));
@@ -216,9 +248,9 @@ describe('Individual Requirement Review - retained Jama input', () => {
       text: '',
       inputMode: 'jama',
       uploadedFilename: '',
-      jamaPicker: { projectId: 7, inputValue: 'REQ-42 — Operational Requirements', selectedRequirement: requirement },
       jamaSource: null,
     }));
+    setJamaPickerMemory(pickedInMemory);
     render(<RequirementReview />);
     expect(await screen.findByText(/Loaded REQ-42/)).toBeInTheDocument();
     expect(screen.queryByText('Loading requirement from Jama…')).not.toBeInTheDocument();
