@@ -154,6 +154,56 @@ describe('Individual Requirement Review - retained Jama input', () => {
     expect(screen.queryByLabelText('Requirement text from Jama (sent to AI)')).not.toBeInTheDocument();
   });
 
+  it.each(['From Jama', 'Type / Paste'])(
+    'reloads the same requirement after clearing its text in %s',
+    async (editingMode) => {
+      render(<RequirementReview />);
+      fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
+      const search = screen.getByRole('combobox', { name: 'Search Jama requirements' });
+      fireEvent.change(search, { target: { value: 'Operational' } });
+      fireEvent.keyDown(search, { key: 'ArrowDown' });
+      fireEvent.click(await screen.findByRole('option', { name: /REQ-42/ }));
+      const importedText = await screen.findByLabelText('Requirement text from Jama (sent to AI)');
+      if (editingMode === 'Type / Paste') {
+        fireEvent.click(screen.getByRole('button', { name: editingMode }));
+      }
+      const editor = editingMode === 'Type / Paste'
+        ? screen.getByPlaceholderText('The subsystem shall ...')
+        : importedText;
+      fireEvent.change(editor, { target: { value: '' } });
+      if (editingMode === 'Type / Paste') {
+        fireEvent.click(screen.getByRole('button', { name: 'From Jama' }));
+      }
+      const searchAgain = screen.getByRole('combobox', { name: 'Search Jama requirements' });
+      expect(searchAgain).toHaveValue('REQ-42');
+      expect(screen.getByRole('combobox', { name: 'Jama project' })).toHaveTextContent('Aircraft');
+      expect(screen.queryByText(/Loaded REQ-42/)).not.toBeInTheDocument();
+      await waitFor(() => expect(jama.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ projectId: 7, contains: 'REQ-42' }),
+      ));
+      fireEvent.keyDown(searchAgain, { key: 'ArrowDown' });
+      fireEvent.click(await screen.findByRole('option', { name: /REQ-42/ }));
+      expect(await screen.findByLabelText('Requirement text from Jama (sent to AI)'))
+        .toHaveValue(normalizeRequirementText(`Title: ${requirement.name}\n\nDescription: ${requirement.description}`));
+      expect(screen.getByRole('button', { name: 'Run AI review' })).toBeEnabled();
+    },
+  );
+
+  it('restores a previously saved empty Jama form when its requirement is loaded', async () => {
+    localStorage.setItem('requirement-review-form-state', JSON.stringify({
+      requirementId: 'REQ-42',
+      requirementLevel: 'Aircraft',
+      text: '',
+      inputMode: 'jama',
+      uploadedFilename: '',
+      jamaPicker: { projectId: 7, inputValue: 'REQ-42 — Operational Requirements', selectedRequirement: requirement },
+      jamaSource: { itemId: 42, documentKey: 'REQ-42', modifiedDate: null, webUrl: requirement.web_url },
+    }));
+    render(<RequirementReview />);
+    expect(await screen.findByLabelText('Requirement text from Jama (sent to AI)'))
+      .toHaveValue(normalizeRequirementText(`Title: ${requirement.name}\n\nDescription: ${requirement.description}`));
+  });
+
   it.each([7, null])('populates the project after selecting a pasted requirement name (search project ID: %s)', async (projectId) => {
     jama.search.mockReturnValue({
       data: { results: [{ ...requirement, project_id: projectId }] },

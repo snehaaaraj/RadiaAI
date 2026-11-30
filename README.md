@@ -19,6 +19,8 @@ and project filter are retained when switching input tabs. Clear Review and sign
 reset the saved form inputs; signing back in starts with an empty form.
 Selecting a Jama requirement automatically populates its project when available.
 You can still change the project filter manually afterward.
+Clearing imported requirement text deselects the item while retaining its project
+and search key, so the same requirement can be selected and loaded again.
 
 ---
 

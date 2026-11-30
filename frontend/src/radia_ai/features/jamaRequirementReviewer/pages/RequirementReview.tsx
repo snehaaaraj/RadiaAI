@@ -185,9 +185,34 @@ export default function RequirementReview() {
     updateFormState({ text: '', uploadedFilename: '' });
   };
 
+  const handleTextChange = (nextText: string) => {
+    setText(nextText);
+    if (!nextText.trim() && jamaSource) {
+      setJamaSource(null);
+      setFormState((current) => {
+        const picker = current.jamaPicker;
+        const selected = picker?.selectedRequirement;
+        return {
+          ...current,
+          text: nextText,
+          jamaSource: null,
+          ...(picker && selected?.id === jamaSource.itemId ? {
+            jamaPicker: {
+              ...picker,
+              selectedRequirement: null,
+              inputValue: selected.document_key || selected.name || '',
+            },
+          } : {}),
+        };
+      });
+      return;
+    }
+    updateFormState({ text: nextText });
+  };
+
   const handleJamaRequirementSelected = (requirement: JamaRequirement) => {
     // Remounting the picker must not replace edits to an already loaded item.
-    if (jamaSource?.itemId === requirement.id) return;
+    if (jamaSource?.itemId === requirement.id && text.trim()) return;
     const nextId = requirement.document_key ?? String(requirement.id);
     const parts = [
       requirement.name ? `Title: ${requirement.name}` : '',
@@ -357,11 +382,7 @@ export default function RequirementReview() {
                 multiline
                 minRows={5}
                 value={text}
-                onChange={(event) => {
-                  const nextValue = event.target.value;
-                  setText(nextValue);
-                  updateFormState({ text: nextValue });
-                }}
+                onChange={(event) => handleTextChange(event.target.value)}
                 placeholder="The subsystem shall ..."
               />
             ) : inputMode === 'upload' ? (
@@ -403,11 +424,7 @@ export default function RequirementReview() {
               minRows={4}
               maxRows={12}
               value={text}
-              onChange={(event) => {
-                const nextValue = event.target.value;
-                setText(nextValue);
-                updateFormState({ text: nextValue });
-              }}
+              onChange={(event) => handleTextChange(event.target.value)}
               label="Requirement text from Jama (sent to AI)"
               size="small"
               helperText="Pulled from Jama. You can edit before running the review."
