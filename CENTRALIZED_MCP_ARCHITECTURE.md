@@ -64,8 +64,34 @@ for Violet is for each user to link a personal API key stored encrypted in
 Radia. Radia Settings and both Radia chat paths now support personal Violet
 links when enabled. Verification checks that the key can call `listPrograms`,
 but does not prove that the Violet account matches the Entra user. External MCP
-authentication and account linking from Claude or VS Code are not implemented.
+OAuth onboarding and account linking from Claude or VS Code are not implemented.
 The existing shared-key Violet pilot remains the default and is not per-user.
+
+An experimental, opt-in read-only gateway now uses the MCP SDK's stateless
+Streamable HTTP transport and the backend's Entra validation on every request.
+The backend restricts both discovery and execution to an explicit Jama/Violet
+read-only list, requires each user's linked credentials, ignores client-supplied
+identity headers, and refuses an HTTP connection to the private MCP service.
+The gateway refreshes its private tool catalogue after 60 seconds; new tools
+still require both the backend's `MCP_ALLOWED_TOOLS` and the gateway's explicit
+read-only allowlist to be updated; clients may need to refresh their own cached
+list.
+The gateway sends the delegated bearer token over HTTPS to the backend as part
+of the same Radia resource server; it never sends that token to the private
+MCP service. This does not yet implement OAuth protected-resource discovery,
+client registration, or Claude/VS Code onboarding and must not be exposed for
+production. It does not expose Jama write or preview tools.
+
+For isolated testing, configure the backend with `MCP_GATEWAY_ENABLED=true`,
+`MCP_ENABLED=true`, Entra settings, and an HTTPS `MCP_SERVER_URL`. Start the
+separate gateway with `mcp-radia gateway`; it requires
+`RADIA_GATEWAY_BACKEND_URL` (HTTPS), `RADIA_GATEWAY_ALLOWED_HOSTS` (exact,
+comma-separated Host values), and optionally `RADIA_GATEWAY_ALLOWED_ORIGINS`
+(exact, comma-separated origins). Incoming bearer tokens must be intended for
+the Radia backend API and carry its delegated scope and user role. The gateway
+also requires TLS at its ingress; the standalone process itself serves HTTP.
+Do not use the example ACA deployment as it currently points the backend to the
+private MCP service over HTTP.
 
 To enable personal Violet links, set `MCP_VIOLET_PERSONAL_KEYS_ENABLED=true`
 and supply `MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` as a secret on every backend

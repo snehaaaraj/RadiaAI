@@ -330,6 +330,25 @@ To register with Claude Desktop, add to its `claude_desktop_config.json`:
 
 (On Windows use `...\\.venv\\Scripts\\mcp-radia.exe`.)
 
+### Experimental read-only gateway
+
+The separate `mcp-radia gateway` command uses this package's MCP SDK to proxy
+read-only Jama and Violet tools through the Radia backend's delegated-user
+authorization. Configure `RADIA_GATEWAY_BACKEND_URL` as an HTTPS Radia backend
+URL and set `RADIA_GATEWAY_ALLOWED_HOSTS` to exact comma-separated Host values.
+Optionally set `RADIA_GATEWAY_ALLOWED_ORIGINS` to exact browser origins. The
+backend must enable `MCP_GATEWAY_ENABLED`, use Entra authentication and reach
+the private MCP service over HTTPS. Every request is authenticated against the
+backend, which resolves only that user's linked credentials; the private service
+token and caller-supplied identity headers are not forwarded from the client.
+
+This is an experimental transport, not a production client connector:
+OAuth discovery and client registration are not implemented, real Claude and
+VS Code authentication is not verified, and TLS ingress is not provisioned.
+Do not expose it publicly until those controls and the private service's
+encrypted network path have been reviewed. Jama writes remain unavailable.
+See [the centralized MCP assessment](../CENTRALIZED_MCP_ARCHITECTURE.md).
+
 ### Streamable HTTP
 
 For running as a deployed network service:

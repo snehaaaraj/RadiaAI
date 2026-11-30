@@ -39,6 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     http.add_argument(
         "--port", type=int, default=None, help="Bind port (overrides MCP_RADIA_PORT)."
     )
+    gateway = subparsers.add_parser("gateway", help="Serve the experimental read-only gateway.")
+    gateway.add_argument("--host", default=None, help="Bind address (overrides MCP_RADIA_HOST).")
+    gateway.add_argument("--port", type=int, default=None, help="Bind port (overrides MCP_RADIA_PORT).")
 
     return parser
 
@@ -66,11 +69,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = _resolve_settings(args)
     configure_logging(settings)
 
-    if transport == "http":
+    if transport in ("http", "gateway"):
         import uvicorn
 
         try:
-            app = build_http_app(settings, stateless=False)
+            if transport == "http":
+                app = build_http_app(settings, stateless=False)
+            else:
+                from mcp_radia.gateway import GatewaySettings, build_gateway_app
+
+                gateway_settings = GatewaySettings()
+                hosts = gateway_settings.allowed_hosts
+                origins = gateway_settings.allowed_origins
+                app = build_gateway_app(
+                    gateway_settings.backend_url,
+                    allowed_hosts=[item.strip() for item in hosts.split(",") if item.strip()],
+                    allowed_origins=[item.strip() for item in origins.split(",") if item.strip()],
+                )
         except ValueError as exc:
             logger.error("mcp_server_misconfigured", error=str(exc))
             print(f"error: {exc}", file=sys.stderr)

@@ -17,6 +17,7 @@ chat orchestration layer depends on and must not reimplement itself:
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -95,6 +96,7 @@ class MCPClientAdapter:
         self._settings = settings
         self._transport: MCPTransport | None = None
         self._tools: dict[str, MCPToolDescriptor] | None = None
+        self._tools_loaded_at = 0.0
         self._lock = asyncio.Lock()
 
     @property
@@ -120,19 +122,29 @@ class MCPClientAdapter:
             self._transport = None
         self._tools = None
 
-    async def available_tools(self) -> list[MCPToolDescriptor]:
+    async def available_tools(
+        self, *, refresh_after_seconds: float | None = None
+    ) -> list[MCPToolDescriptor]:
         """Return the approved subset of tools mcp-radia advertises.
 
         Discovers tools via ``tools/list`` (never a hard-coded list), then
         intersects with ``MCPSettings.allowed_tools`` - a tool mcp-radia adds
         tomorrow is invisible to chat until an operator explicitly allows it.
-        Cached for the process lifetime; a server restart on this side clears it.
+        Cached for the process lifetime by default. Callers may opt into a
+        bounded cache age when they need to discover upstream tool changes.
         """
         if not self.enabled:
             return []
-        if self._tools is None:
+
+        def needs_refresh() -> bool:
+            return self._tools is None or (
+                refresh_after_seconds is not None
+                and time.monotonic() - self._tools_loaded_at >= refresh_after_seconds
+            )
+
+        if needs_refresh():
             async with self._lock:
-                if self._tools is None:
+                if needs_refresh():
                     transport = self._require_enabled()
                     try:
                         with anyio.fail_after(self._settings.connect_timeout_seconds + 5):
@@ -140,13 +152,17 @@ class MCPClientAdapter:
                     except TimeoutError as exc:
                         raise MCPUnavailableError("Timed out discovering MCP tools.") from exc
                     self._tools = {t.name: t for t in discovered}
+                    self._tools_loaded_at = time.monotonic()
                     logger.info(
                         "mcp_tools_discovered",
                         discovered=sorted(self._tools),
                         allowed=sorted(self._settings.allowed_tools),
                     )
+        tools = self._tools
+        if tools is None:
+            raise MCPUnavailableError("The MCP tool catalogue is unavailable.")
         allowed = set(self._settings.allowed_tools)
-        return [_restrict_schema(tool) for name, tool in self._tools.items() if name in allowed]
+        return [_restrict_schema(tool) for name, tool in tools.items() if name in allowed]
 
     async def call_tool(
         self,
@@ -210,9 +226,13 @@ class MCPClientAdapter:
                 raise MCPUnavailableError("Violet could not complete the request.") from None
             raise
 
-        if name.startswith("violet_") and violet_api_key and (
-            violet_api_key in result.text
-            or _contains_credential(result.structured_content, violet_api_key)
+        if (
+            name.startswith("violet_")
+            and violet_api_key
+            and (
+                violet_api_key in result.text
+                or _contains_credential(result.structured_content, violet_api_key)
+            )
         ):
             logger.error("violet_tool_response_contained_credential", tool=name)
             raise MCPToolExecutionError("Violet returned an unsafe response.")

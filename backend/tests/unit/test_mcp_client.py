@@ -104,6 +104,24 @@ async def test_discovers_tools_and_filters_to_allowlist() -> None:
     assert {t.name for t in tools} == {"jama_get_item", "jama_search"}
 
 
+async def test_gateway_can_refresh_discovered_tools_without_restarting() -> None:
+    fake = FakeTransport(
+        tools=[MCPToolDescriptor(name="jama_get_item", description="", input_schema={})]
+    )
+    adapter = _adapter_with_fake_transport(_enabled_settings(), fake)
+    assert [tool.name for tool in await adapter.available_tools(refresh_after_seconds=60)] == [
+        "jama_get_item"
+    ]
+    fake.tools = [MCPToolDescriptor(name="jama_search", description="", input_schema={})]
+    assert [tool.name for tool in await adapter.available_tools(refresh_after_seconds=60)] == [
+        "jama_get_item"
+    ]
+    adapter._tools_loaded_at -= 61
+    assert [tool.name for tool in await adapter.available_tools(refresh_after_seconds=60)] == [
+        "jama_search"
+    ]
+
+
 async def test_violet_tools_are_offered_only_when_explicitly_allowlisted() -> None:
     fake = FakeTransport(
         tools=[

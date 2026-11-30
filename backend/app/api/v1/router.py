@@ -24,6 +24,7 @@ from app.api.v1.endpoints import (
     health,
     ingest,
     jama,
+    mcp_gateway,
     review,
     search,
     standards,
@@ -56,6 +57,9 @@ router.include_router(review.router, prefix="/review", tags=["Review"], dependen
 router.include_router(standards.router, prefix="/standards", tags=["Standards"], dependencies=_user)
 router.include_router(jama.router, prefix="/jama", tags=["Jama"], dependencies=_user)
 router.include_router(violet.router, prefix="/violet", tags=["Violet"], dependencies=_user)
+router.include_router(
+    mcp_gateway.router, prefix="/mcp-gateway", tags=["MCP Gateway"], dependencies=_user
+)
 
 # Administrators
 router.include_router(ingest.router, prefix="/ingest", tags=["Ingestion"], dependencies=_admin)

@@ -353,6 +353,10 @@ class MCPSettings(BaseSettings):
         default=False,
         description="Master switch. Chat behaves exactly as before when false.",
     )
+    gateway_enabled: bool = Field(
+        default=False,
+        description="Enable the experimental delegated-user, read-only MCP gateway API.",
+    )
     violet_personal_keys_enabled: bool = Field(
         default=False,
         description="Require a linked personal Violet key for every Violet tool call.",

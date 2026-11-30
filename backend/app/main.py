@@ -292,7 +292,13 @@ def _register_exception_handlers(app: FastAPI) -> None:
         """Convert Pydantic validation errors to a consistent error envelope."""
         errors = exc.errors()
         if request.url.path.endswith(
-            ("/jama/account", "/jama/account/test", "/violet/account", "/violet/account/test")
+            (
+                "/jama/account",
+                "/jama/account/test",
+                "/violet/account",
+                "/violet/account/test",
+                "/mcp-gateway/tools/call",
+            )
         ):
             errors = [
                 {key: value for key, value in error.items() if key not in {"input", "ctx"}}
