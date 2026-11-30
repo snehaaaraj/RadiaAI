@@ -109,6 +109,19 @@ class JamaAccountService:
 
     def link(self, user: AuthenticatedUser, body: JamaAccountLinkRequest) -> JamaAccountStatus:
         repository = self._require_linking()
+        credentials, profile = self._verify_credentials(user, body)
+        repository.save(user.subject_key, credentials, profile)
+        logger.info("jama_account_linked", jama_user_id=profile.id)
+        return self.status(user)
+
+    def test_connection(self, user: AuthenticatedUser, body: JamaAccountLinkRequest) -> None:
+        """Verify credentials without changing the saved account."""
+        self._require_linking()
+        self._verify_credentials(user, body)
+
+    def _verify_credentials(
+        self, user: AuthenticatedUser, body: JamaAccountLinkRequest
+    ) -> tuple[JamaApiCredentials, JamaUserProfile]:
         credentials = JamaApiCredentials(
             client_id=body.client_id.strip(),
             client_secret=body.client_secret.get_secret_value().strip(),
@@ -125,10 +138,7 @@ class JamaAccountService:
         if not profile.active:
             raise JamaCredentialsInvalidError("This Jama account is deactivated.")
         self._ensure_same_person(user, profile)
-
-        repository.save(user.subject_key, credentials, profile)
-        logger.info("jama_account_linked", jama_user_id=profile.id)
-        return self.status(user)
+        return credentials, profile
 
     def unlink(self, user: AuthenticatedUser) -> JamaAccountStatus:
         repository = self._require_linking()

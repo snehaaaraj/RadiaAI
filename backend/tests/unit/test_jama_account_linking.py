@@ -220,6 +220,92 @@ def test_linking_verifies_credentials_with_jama(jama_client, entra_tokens) -> No
 
 
 @pytest.mark.unit
+def test_connection_check_does_not_save_or_replace_credentials(jama_client, entra_tokens) -> None:
+    assert _link(jama_client, _bob(entra_tokens), "bob-client", "bob-secret").status_code == 200
+    before = dict(jama_client.app.state.jama_blob_store.blobs)
+
+    response = jama_client.post(
+        "/api/v1/jama/account/test",
+        json={"client_id": "alice-client", "client_secret": "alice-secret"},
+        headers=_alice(entra_tokens),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"] is True
+    assert "alice-client" not in response.text and "alice-secret" not in response.text
+    assert jama_client.app.state.jama_blob_store.blobs == before
+    assert jama_client.get("/api/v1/jama/account", headers=_alice(entra_tokens)).json()["data"][
+        "linked"
+    ] is False
+
+
+@pytest.mark.unit
+def test_connection_check_preserves_existing_link(jama_client, entra_tokens) -> None:
+    headers = _alice(entra_tokens)
+    assert _link(jama_client, headers, "alice-client", "alice-secret").status_code == 200
+    before = dict(jama_client.app.state.jama_blob_store.blobs)
+    response = jama_client.post(
+        "/api/v1/jama/account/test",
+        json={"client_id": "alice-client", "client_secret": "wrong-secret"},
+        headers=headers,
+    )
+    assert response.status_code == 403
+    assert jama_client.app.state.jama_blob_store.blobs == before
+    assert jama_client.get("/api/v1/jama/projects", headers=headers).status_code == 200
+
+
+@pytest.mark.unit
+def test_connection_check_requires_user_authentication(jama_client) -> None:
+    response = jama_client.post(
+        "/api/v1/jama/account/test",
+        json={"client_id": "alice-client", "client_secret": "alice-secret"},
+    )
+    assert response.status_code == 401
+    assert jama_client.app.state.jama_blob_store.blobs == {}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("client_id", "secret", "error"),
+    [
+        ("alice-client", "wrong-secret", "JAMA_CREDENTIALS_INVALID"),
+        ("bob-client", "bob-secret", "JAMA_ACCOUNT_MISMATCH"),
+    ],
+)
+def test_connection_check_rejects_bad_or_other_user_credentials(
+    jama_client, entra_tokens, client_id, secret, error
+) -> None:
+    response = jama_client.post(
+        "/api/v1/jama/account/test",
+        json={"client_id": client_id, "client_secret": secret},
+        headers=_alice(entra_tokens),
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == error
+    assert secret not in response.text
+    assert jama_client.app.state.jama_blob_store.blobs == {}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("PUT", "/api/v1/jama/account"), ("POST", "/api/v1/jama/account/test")],
+)
+def test_invalid_credential_is_not_echoed_in_validation_error(
+    jama_client, entra_tokens, method, path
+) -> None:
+    secret = "sensitive" * 100
+    response = jama_client.request(
+        method,
+        path,
+        json={"client_id": "alice-client", "client_secret": secret},
+        headers=_alice(entra_tokens),
+    )
+    assert response.status_code == 422
+    assert secret not in response.text
+
+
+@pytest.mark.unit
 def test_cannot_link_someone_elses_jama_account(jama_client, entra_tokens) -> None:
     response = _link(jama_client, _alice(entra_tokens), "bob-client", "bob-secret")
 

@@ -41,6 +41,10 @@ credentials, created in Jama under **profile → Set API Credentials**. Each use
    checks that the Jama email or username matches the Microsoft sign-in
    (`JAMA_REQUIRE_EMAIL_MATCH`), and stores them encrypted.
 
+The optional **Test connection** button performs the same credential and
+identity checks without saving or replacing the user's link. Select **Link
+Jama account** to save; saving verifies the credentials again.
+
 From then on, every Jama request runs as that user. Jama itself decides which
 projects they can read or write, and Jama's audit trail shows the real person.
 The reviewer can import requirements from Jama. Writing a revised Description
@@ -136,7 +140,8 @@ application.
 | `POST /ingest/webhook`                     | Public; Graph `clientState` + persisted subscription check |
 | `GET /auth/me`                             | `Radia.User`                                  |
 | `/chat`, `/search`, `/standards`, `/documents` (GET), `/review/*`, `/ingest/status` | `Radia.User` |
-| `/jama/*` (including `/jama/account`)      | `Radia.User` + the user's own linked Jama account |
+| `/jama/account` and `/jama/account/test`   | `Radia.User`; account management does not require an existing link |
+| Other `/jama/*` endpoints                   | `Radia.User` + the user's own linked Jama account |
 | `POST /ingest`, `/ingest/upload`, `GET /ingest/jobs/{id}`, `POST /ingest/webhook/subscribe`, `DELETE /documents/{id}` | `Radia.Admin` |
 | `GET /review/history` (all users)          | `Radia.Admin`; others only see their own      |
 | `POST /review/history/{id}/disposition`, `/decision`, `/jama-write` | Review owner or `Radia.Admin`; `/jama-write` also requires the owner's linked Jama account and an eligible saved decision |

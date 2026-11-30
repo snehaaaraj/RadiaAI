@@ -1,0 +1,126 @@
+# Centralized MCP: initial architecture assessment
+
+Status: assessment and proposed implementation sequence, not a production
+implementation. The existing MCP HTTP endpoint must remain private.
+
+## Existing architecture
+
+- The [MCP service](mcp-radia/mcp_radia/server.py) registers tools centrally and
+  supports Streamable HTTP and local stdio. The Claude desktop bundle and the
+  VS Code integration currently run a local copy of the server.
+- Radia's backend calls the MCP service through a private, shared-service-token
+  boundary. For Jama calls it forwards the signed-in user's linked credentials
+  in trusted headers. Those headers are not independently authenticated by the
+  MCP service; external clients must never be permitted to supply them.
+  See [MCP identity handling](mcp-radia/mcp_radia/tools/_identity.py).
+- The backend already validates Entra tokens and app roles in
+  [security.py](backend/app/core/security.py). The frontend already provides
+  [Jama account settings](frontend/src/radia_ai/features/jamaRequirementReviewer/components/JamaAccountCard.tsx).
+  Linking verifies the user's personal Jama OAuth client ID and secret before
+  saving them. The Jama instance URL is currently a server setting, not a
+  per-user setting. Credential verification occurs during linking and can
+  also be run separately without saving.
+- The [credential repository](backend/radia_ai/features/jama_requirement_reviewer/repositories/jama_credential_repository.py)
+  encrypts each tenant-qualified user's credentials with Fernet and stores them
+  in a private Blob container. The encryption key can be supplied as a secret,
+  but Azure Key Vault managed-key envelope encryption is not implemented. See
+  [authentication.md](docs/authentication.md) for existing rotation behavior.
+- The [backend MCP adapter](backend/app/services/mcp/client.py) uses a tool
+  allowlist, validates arguments, and restricts cross-system linking to Jama
+  for chat. The service itself registers additional Jira, Confluence and Violet
+  tools backed by configured shared credentials. Those tools cannot be exposed
+  to employees as individually authorized tools without additional controls.
+- The current [Container Apps template](infra/mcp-radia.bicep) keeps MCP ingress
+  internal and defaults to one replica. The HTTP CLI uses stateful sessions;
+  the ASGI builder also supports stateless mode. Neither is evidence that a
+  new multi-replica external deployment has been validated.
+- The [MCP workflow](.github/workflows/mcp-radia-ci.yml) runs tests, lint and
+  type checks. It does not build, deploy or roll back an Azure deployment.
+
+## Proposed architecture and security boundaries
+
+Use one stable HTTPS endpoint for Claude and VS Code, backed by an
+MCP-compatible, user-authenticated gateway. Reuse backend Entra validation and
+the existing per-user Jama account service rather than exposing the internal
+service token, accepting caller-provided identity headers, or copying Jama
+credentials to clients. Keep the existing backend-to-MCP path private.
+
+The external gateway must authenticate every request, require a delegated user
+token and the appropriate Radia role, derive tenant and user identity only from
+validated claims, and retrieve only that user's Jama link. It must filter both
+tool discovery and execution against the same server-side authorization policy.
+It must strip untrusted identity headers and never let a client use the private
+service token. Review log and error handling for secrets.
+
+Begin with an explicitly approved user-scoped tool set. Jira, Confluence and
+Violet currently depend on shared upstream credentials and require a separate
+authorization design before external exposure. The existing Jama write preview
+binds a token to the Jama account and snapshot, but its explicit human approval
+is a client responsibility, not independently established by the server.
+The selected approach is to rely on Claude and VS Code tool-approval prompts.
+This does not prevent a client that suppresses or bypasses approvals from
+confirming a preview; enterprise policy and client behavior must be evaluated
+before enabling external writes. The preview itself is not proof of approval.
+
+The requested target includes all current connectors. The selected initial
+approach for Jira, Confluence and Violet is for each user to link personal API
+credentials stored encrypted in Radia. Per-user connector linking, secure
+retrieval, identity validation and isolation are not yet implemented. In
+particular, the Violet pilot currently uses one configured user's key for all
+calls; it must not be exposed as though it carried each caller's permissions.
+
+Claude remote connectors connect from Anthropic infrastructure, so the public
+HTTPS endpoint and enterprise data-sharing policy need IT approval. VS Code
+supports native remote HTTP MCP configuration. Both clients require compatible
+OAuth discovery, client registration, PKCE, scopes and redirects; existing
+backend bearer validation alone does not provide that onboarding flow. Validate
+the actual Entra and client configuration end to end rather than assuming
+interoperability.
+
+For scaling, evaluate stateless transport against the actual tool behavior and
+clients, including write-preview signing, reconnects and multiple replicas.
+Avoid depending on replica-local session state without a verified routing or
+state-sharing design. A deployment or tool-list change may require clients to
+refresh or reconnect; immediate discovery is not guaranteed.
+
+## Azure resources and operational work
+
+Reuse the existing Container Apps environment, registry and monitoring where
+appropriate. The target needs a protected HTTPS ingress, managed identities,
+Key Vault-backed application secrets or keys, private service connectivity,
+health and readiness probes, monitoring, and environment-specific deployment
+configuration. Review the existing deployment templates before modifying live
+resources; infrastructure declarations are not proof that resources exist or
+are correctly configured. Use least-privilege access, workload identity
+federation for CI/CD where available, and a tested revision rollback strategy.
+
+## Implementation sequence
+
+1. Implement per-user upstream authorization for each connector. Confirm
+   Claude network/data approval and supported Entra client registration, then
+   verify client OAuth compatibility.
+2. Implement and test a user-authenticated MCP boundary and matching discovery
+   and execution authorization, reusing existing backend identity and Jama
+   services. Preserve the private service interface and local development.
+3. Implement safe replica/session behavior and secure key management; test
+   isolation, transport, restart and concurrent calls. Test the selected
+   client-enforced write approval flow and document its security limitations.
+4. Configure Azure deployment, health, monitoring and least-privilege identities;
+   add CI/CD and rollback verification without embedding secrets.
+5. Document administrator and user onboarding, tool development and refresh
+   behavior. Test real Claude and VS Code OAuth connections and a staged Azure
+   deployment before calling the platform production-ready.
+
+## Assessment validation
+
+Existing focused tests passed locally: 125 backend authentication, Jama
+account, MCP client and transport tests, and 51 MCP service authentication,
+Jama identity and write tests. The Jama connection-test phase also passed 107
+backend authentication and account tests and seven frontend component tests.
+These are unit-level tests with test doubles; they do not validate real Entra,
+Claude, VS Code, Azure, Key Vault or multi-replica behavior.
+
+References: [Claude remote connector networking and setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
+[Claude OAuth requirements](https://claude.com/docs/connectors/building/authentication),
+[VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration),
+and [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization).

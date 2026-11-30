@@ -18,6 +18,11 @@ export async function linkJamaAccount(body: JamaAccountLinkRequest): Promise<Jam
   return data.data;
 }
 
+export async function testJamaConnection(body: JamaAccountLinkRequest): Promise<boolean> {
+  const { data } = await apiClient.post<APIResponse<boolean>>('/jama/account/test', body);
+  return data.data;
+}
+
 export async function unlinkJamaAccount(): Promise<JamaAccountStatus> {
   const { data } = await apiClient.delete<APIResponse<JamaAccountStatus>>('/jama/account');
   return data.data;

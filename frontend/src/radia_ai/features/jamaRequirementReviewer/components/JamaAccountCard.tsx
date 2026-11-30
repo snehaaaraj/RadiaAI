@@ -26,22 +26,27 @@ import { getApiErrorMessage } from '@/utils/apiErrorMessage';
  */
 export function JamaAccountCard() {
   const accountQuery = useJamaAccount();
-  const { link, unlink } = useJamaAccountMutations();
+  const { link, unlink, test } = useJamaAccountMutations();
   const [editing, setEditing] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const account = accountQuery.data;
+  const busy = link.isPending || test.isPending;
+  const credentials = { client_id: clientId.trim(), client_secret: clientSecret.trim() };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     link.mutate(
-      { client_id: clientId.trim(), client_secret: clientSecret.trim() },
+      credentials,
       {
         onSuccess: () => {
           setClientSecret('');
           setClientId('');
           setEditing(false);
+          setTestResult(null);
+          link.reset();
         },
       }
     );
@@ -149,21 +154,34 @@ export function JamaAccountCard() {
           label="Jama client ID"
           size="small"
           value={clientId}
-          onChange={(event) => setClientId(event.target.value)}
+          onChange={(event) => {
+            setClientId(event.target.value);
+            setTestResult(null);
+          }}
           autoComplete="off"
           required
           fullWidth
+          disabled={busy}
         />
         <TextField
           label="Jama client secret"
           size="small"
           type="password"
           value={clientSecret}
-          onChange={(event) => setClientSecret(event.target.value)}
+          onChange={(event) => {
+            setClientSecret(event.target.value);
+            setTestResult(null);
+          }}
           autoComplete="new-password"
           required
           fullWidth
+          disabled={busy}
         />
+        {testResult && (
+          <Alert severity={testResult.ok ? 'success' : 'error'} variant="outlined">
+            {testResult.message}
+          </Alert>
+        )}
         {link.isError && (
           <Alert severity="error" variant="outlined">
             {getApiErrorMessage(link.error)}
@@ -171,15 +189,47 @@ export function JamaAccountCard() {
         )}
         <Stack direction="row" spacing={1}>
           <Button
+            type="button"
+            variant="outlined"
+            onClick={() => {
+              setTestResult(null);
+              test.mutate(credentials, {
+                onSuccess: () => {
+                  setTestResult({
+                    ok: true,
+                    message: 'Connection verified. Save your credentials to link the account.',
+                  });
+                  test.reset();
+                },
+                onError: (error) => {
+                  setTestResult({ ok: false, message: getApiErrorMessage(error) });
+                  test.reset();
+                },
+              });
+            }}
+            disabled={busy || !credentials.client_id || !credentials.client_secret}
+          >
+            {test.isPending ? 'Testing connection…' : 'Test connection'}
+          </Button>
+          <Button
             type="submit"
             variant="contained"
             startIcon={link.isPending ? <CircularProgress size={16} color="inherit" /> : <LinkIcon />}
-            disabled={link.isPending || !clientId.trim() || !clientSecret.trim()}
+            disabled={busy || !credentials.client_id || !credentials.client_secret}
           >
             {link.isPending ? 'Verifying with Jama…' : 'Link Jama account'}
           </Button>
           {account.linked && (
-            <Button onClick={() => setEditing(false)} disabled={link.isPending}>
+            <Button
+              onClick={() => {
+                setEditing(false);
+                setClientId('');
+                setClientSecret('');
+                setTestResult(null);
+                link.reset();
+              }}
+              disabled={busy}
+            >
               Cancel
             </Button>
           )}

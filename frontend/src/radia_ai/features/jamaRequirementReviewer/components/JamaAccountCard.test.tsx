@@ -7,6 +7,7 @@ import type { JamaAccountStatus } from '@/types/api';
 const api = vi.hoisted(() => ({
   fetchJamaAccount: vi.fn(),
   linkJamaAccount: vi.fn(),
+  testJamaConnection: vi.fn(),
   unlinkJamaAccount: vi.fn(),
 }));
 
@@ -51,6 +52,47 @@ function renderCard(): void {
 
 describe('JamaAccountCard', () => {
   afterEach(() => vi.clearAllMocks());
+
+  it('tests credentials without saving and clears the result when they change', async () => {
+    api.fetchJamaAccount.mockResolvedValue(unlinked);
+    api.testJamaConnection.mockResolvedValue(true);
+    renderCard();
+
+    fireEvent.change(await screen.findByLabelText(/Jama client ID/), {
+      target: { value: 'alice-client' },
+    });
+    fireEvent.change(screen.getByLabelText(/Jama client secret/), {
+      target: { value: 'alice-secret' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+
+    expect(await screen.findByText(/Connection verified/)).toBeInTheDocument();
+    expect(api.testJamaConnection).toHaveBeenCalledWith(
+      { client_id: 'alice-client', client_secret: 'alice-secret' },
+      expect.anything()
+    );
+    expect(api.linkJamaAccount).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Jama client secret/), {
+      target: { value: 'new-secret' },
+    });
+    expect(screen.queryByText(/Connection verified/)).not.toBeInTheDocument();
+  });
+
+  it('shows a connection test failure without saving', async () => {
+    api.fetchJamaAccount.mockResolvedValue(unlinked);
+    api.testJamaConnection.mockRejectedValue({
+      success: false,
+      error: { code: 'JAMA_CREDENTIALS_INVALID', message: 'Jama rejected these credentials.' },
+    });
+    renderCard();
+
+    fireEvent.change(await screen.findByLabelText(/Jama client ID/), { target: { value: 'x' } });
+    fireEvent.change(screen.getByLabelText(/Jama client secret/), { target: { value: 'y' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+
+    expect(await screen.findByText('Jama rejected these credentials.')).toBeInTheDocument();
+    expect(api.linkJamaAccount).not.toHaveBeenCalled();
+  });
 
   it('links the account with the entered credentials', async () => {
     api.fetchJamaAccount.mockResolvedValueOnce(unlinked).mockResolvedValue(linked);

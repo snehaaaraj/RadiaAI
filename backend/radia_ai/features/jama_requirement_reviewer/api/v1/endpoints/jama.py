@@ -64,6 +64,22 @@ async def link_jama_account(
     return APIResponse(data=result, request_id=request.state.request_id)
 
 
+@router.post(
+    "/account/test",
+    response_model=APIResponse[bool],
+    summary="Test Jama credentials without saving them",
+    status_code=status.HTTP_200_OK,
+)
+async def test_jama_account(
+    body: JamaAccountLinkRequest,
+    request: Request,
+    user: RadiaUserDep,
+    account_service: JamaAccountServiceDep,
+) -> APIResponse[bool]:
+    await to_thread.run_sync(lambda: account_service.test_connection(user, body))
+    return APIResponse(data=True, request_id=request.state.request_id)
+
+
 @router.delete(
     "/account",
     response_model=APIResponse[JamaAccountStatus],

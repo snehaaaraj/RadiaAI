@@ -5,6 +5,7 @@ import {
   fetchJamaRequirement,
   linkJamaAccount,
   searchJamaRequirements,
+  testJamaConnection,
   unlinkJamaAccount,
 } from '@/radia_ai/features/jamaRequirementReviewer/api/jama';
 import type { ErrorResponse } from '@/types/api';
@@ -37,7 +38,8 @@ export function useJamaAccountMutations() {
   const onSuccess = () => queryClient.invalidateQueries({ queryKey: ['jama'] });
   const link = useMutation({ mutationFn: linkJamaAccount, onSuccess });
   const unlink = useMutation({ mutationFn: unlinkJamaAccount, onSuccess });
-  return { link, unlink };
+  const test = useMutation({ mutationFn: testJamaConnection });
+  return { link, unlink, test };
 }
 
 export function useJamaProjects() {

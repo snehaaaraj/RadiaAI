@@ -291,6 +291,10 @@ def _register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         """Convert Pydantic validation errors to a consistent error envelope."""
         errors = exc.errors()
+        if request.url.path.endswith(("/jama/account", "/jama/account/test")):
+            errors = [
+                {key: value for key, value in error.items() if key != "input"} for error in errors
+            ]
         logger.info("validation_error", error_count=len(errors))
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
