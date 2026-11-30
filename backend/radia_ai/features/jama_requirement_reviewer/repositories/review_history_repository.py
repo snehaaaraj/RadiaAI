@@ -23,12 +23,15 @@ from radia_ai.features.jama_requirement_reviewer.models.review_history_models im
     JamaWriteRecord,
     RecommendationDecision,
     ReviewHistoryEntry,
+    ReviewSet,
     ReviewWorkflow,
 )
 
 logger = logging.getLogger(__name__)
 
 _BLOB_PREFIX = "review-history/"
+# Set records live under their own prefix so history listing never reads them.
+_SET_BLOB_PREFIX = "review-sets/"
 _RETENTION_DAYS = 10
 
 
@@ -62,10 +65,33 @@ class ReviewHistoryRepository:
     def add_entry(self, entry: ReviewHistoryEntry) -> None:
         self._put(entry)
 
+    def add_set(self, review_set: ReviewSet) -> None:
+        self._blob.upload_blob(
+            f"{_SET_BLOB_PREFIX}{review_set.set_id}.json",
+            review_set.model_dump_json().encode(),
+            content_type="application/json",
+        )
+
+    def get_set(self, set_id: str, owner_id: str | None = None) -> ReviewSet:
+        """Return one set record; ``owner_id`` restricts lookup to that user's set."""
+        try:
+            review_set: ReviewSet | None = ReviewSet.model_validate_json(
+                self._blob.download_blob(f"{_SET_BLOB_PREFIX}{set_id}.json")
+            )
+        except (ResourceNotFoundError, Exception):
+            review_set = None
+        # Another user's set is reported as missing so set ids cannot be probed.
+        if review_set is None or (owner_id is not None and review_set.owner_id != owner_id):
+            raise ValidationError("Set review ID not found.", detail={"set_id": set_id})
+        return review_set
+
     def cleanup_old_entries(self) -> int:
-        """Delete entries older than RETENTION_DAYS. Returns count deleted."""
+        """Delete entries and set records older than RETENTION_DAYS. Returns count deleted."""
         cutoff = datetime.now(UTC) - timedelta(days=_RETENTION_DAYS)
-        blobs = self._blob.list_blobs(prefix=_BLOB_PREFIX)
+        blobs = [
+            *self._blob.list_blobs(prefix=_BLOB_PREFIX),
+            *self._blob.list_blobs(prefix=_SET_BLOB_PREFIX),
+        ]
         deleted = 0
 
         for blob_meta in blobs:

@@ -91,7 +91,9 @@ def test_user_and_tenant_isolation_and_clear_conflict(repository):
 
 
 def test_clear_cannot_overwrite_a_concurrent_append(repository):
-    current = repository.apply("tenant", "alice", uuid4(), [HistoryMessage(role="user", content="A")])
+    current = repository.apply(
+        "tenant", "alice", uuid4(), [HistoryMessage(role="user", content="A")]
+    )
     repository._container.race = True
     with pytest.raises(ChatHistoryConflict):
         repository.apply("tenant", "alice", uuid4(), None, current.revision)
@@ -115,7 +117,11 @@ def test_endpoints_bind_identity_to_authenticated_user(client, test_app, reposit
     response = client.get("/api/v1/chat/history", params=identity)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    body = {**identity, "operation_id": str(uuid4()), "messages": [{"role": "user", "content": "Hi"}]}
+    body = {
+        **identity,
+        "operation_id": str(uuid4()),
+        "messages": [{"role": "user", "content": "Hi"}],
+    }
     response = client.post("/api/v1/chat/history/append", json=body)
     assert response.status_code == 200
     assert response.json()["data"]["messages"] == [{"role": "user", "content": "Hi"}]

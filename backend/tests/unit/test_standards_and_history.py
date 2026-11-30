@@ -2,11 +2,87 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.conftest import InMemoryBlobClient
 
+from app.core.exceptions import ValidationError
+from radia_ai.features.jama_requirement_reviewer.models.review_history_models import (
+    CreateReviewSetRequest,
+)
 from radia_ai.features.jama_requirement_reviewer.models.review_models import (
     ConsolidatedReviewResult,
     ReviewCompletion,
 )
+from radia_ai.features.jama_requirement_reviewer.repositories.review_history_repository import (
+    ReviewHistoryRepository,
+)
+from radia_ai.features.jama_requirement_reviewer.services.review_history_service import (
+    ReviewHistoryService,
+)
+
+_SET_REQUIREMENT = {"text": "The subsystem should respond fast.", "source": "set"}
+
+
+@pytest.mark.unit
+def test_set_review_id_groups_requirement_reviews(client: TestClient) -> None:
+    created = client.post(
+        "/api/v1/review/sets", json={"filename": "spec.pdf", "requirement_count": 2}
+    )
+    assert created.status_code == 201
+    review_set = created.json()["data"]
+    set_id = review_set["set_id"]
+    assert set_id.startswith("set-")
+    assert review_set["filename"] == "spec.pdf"
+    assert review_set["requirement_count"] == 2
+
+    review_ids = {
+        client.post(
+            "/api/v1/review/requirement",
+            json={**_SET_REQUIREMENT, "requirement_id": f"REQ-{n}", "set_id": set_id},
+        ).json()["data"]["review_id"]
+        for n in (1, 2)
+    }
+
+    entries = client.get("/api/v1/review/history", params={"workflow": "set"}).json()["data"][
+        "entries"
+    ]
+    assert {e["review_id"] for e in entries if e.get("set_id") == set_id} == review_ids
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "set_id",
+    [
+        "set-00000000-0000-4000-8000-000000000000",  # well-formed but never issued
+        "set-../review-history/x",  # not a server-issued id
+    ],
+)
+def test_requirement_review_rejects_unknown_set_id(client: TestClient, set_id: str) -> None:
+    response = client.post(
+        "/api/v1/review/requirement", json={**_SET_REQUIREMENT, "set_id": set_id}
+    )
+    assert response.status_code in (400, 422)
+
+
+@pytest.mark.unit
+def test_requirement_review_rejects_set_id_outside_set_review(client: TestClient) -> None:
+    set_id = client.post("/api/v1/review/sets", json={"requirement_count": 1}).json()["data"][
+        "set_id"
+    ]
+    response = client.post(
+        "/api/v1/review/requirement",
+        json={**_SET_REQUIREMENT, "source": "single", "set_id": set_id},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.unit
+def test_require_set_hides_other_users_sets() -> None:
+    service = ReviewHistoryService(ReviewHistoryRepository(InMemoryBlobClient()))
+    review_set = service.create_set(CreateReviewSetRequest(requirement_count=3), owner_id="alice")
+
+    assert service.require_set(review_set.set_id, "alice") == review_set
+    with pytest.raises(ValidationError, match="Set review ID not found"):
+        service.require_set(review_set.set_id, "bob")
 
 
 @pytest.mark.unit

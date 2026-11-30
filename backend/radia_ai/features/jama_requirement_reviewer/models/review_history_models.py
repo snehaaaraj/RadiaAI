@@ -101,6 +101,24 @@ class JamaWriteRecord(BaseModel):
     modified_date: str | None = None
 
 
+class ReviewSet(BaseModel):
+    """A set review run: groups every per-requirement review submitted for one uploaded set."""
+
+    set_id: str
+    created_at: str
+    owner_id: str | None = None
+    owner_name: str | None = None
+    filename: str | None = None
+    requirement_count: int
+
+
+class CreateReviewSetRequest(BaseModel):
+    """Request body for starting a set review run."""
+
+    filename: str | None = Field(default=None, max_length=255)
+    requirement_count: int = Field(ge=1, le=1000)
+
+
 class ReviewHistoryEntry(BaseModel):
     """Stored record for a completed review run."""
 
@@ -128,6 +146,8 @@ class ReviewHistoryEntry(BaseModel):
     jama_modified_date: str | None = None
     jama_write: JamaWriteRecord | None = None
     duration_ms: int | None = None
+    # Groups the per-requirement entries of one set review run.
+    set_id: str | None = None
 
 
 class ReviewHistoryListResponse(BaseModel):
@@ -145,6 +165,7 @@ def create_requirement_history_entry(
     workflow: ReviewWorkflow = ReviewWorkflow.REQUIREMENT,
     jama_item_id: int | None = None,
     jama_modified_date: str | None = None,
+    set_id: str | None = None,
 ) -> ReviewHistoryEntry:
     """Create a normalized history entry from single requirement response."""
     return ReviewHistoryEntry(
@@ -162,6 +183,7 @@ def create_requirement_history_entry(
         jama_item_id=jama_item_id,
         jama_modified_date=jama_modified_date,
         duration_ms=response.duration_ms,
+        set_id=set_id,
     )
 
 

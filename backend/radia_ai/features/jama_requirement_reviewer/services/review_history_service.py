@@ -10,12 +10,14 @@ from app.core.exceptions import JamaWriteConflictError, ValidationError
 from radia_ai.features.jama_requirement_reviewer.models.review_history_models import (
     ApplyFindingDispositionRequest,
     ApplyRecommendationDecisionRequest,
+    CreateReviewSetRequest,
     FindingDisposition,
     JamaWriteRecord,
     RecommendationDecision,
     RecommendationDecisionStatus,
     ReviewHistoryEntry,
     ReviewHistoryListResponse,
+    ReviewSet,
     ReviewWorkflow,
     create_delta_history_entry,
     create_requirement_history_entry,
@@ -46,6 +48,7 @@ class ReviewHistoryService:
         workflow: ReviewWorkflow = ReviewWorkflow.REQUIREMENT,
         jama_item_id: int | None = None,
         jama_modified_date: str | None = None,
+        set_id: str | None = None,
     ) -> str:
         review_id = self._new_review_id()
         entry = create_requirement_history_entry(
@@ -56,9 +59,32 @@ class ReviewHistoryService:
             workflow=workflow,
             jama_item_id=jama_item_id,
             jama_modified_date=jama_modified_date,
+            set_id=set_id,
         ).model_copy(update={"owner_id": owner_id, "owner_name": owner_name})
         self._repository.add_entry(entry)
         return review_id
+
+    def create_set(
+        self,
+        request: CreateReviewSetRequest,
+        owner_id: str | None,
+        owner_name: str | None = None,
+    ) -> ReviewSet:
+        """Start a set review run and return its server-issued set id."""
+        review_set = ReviewSet(
+            set_id=f"set-{uuid4()}",
+            created_at=self._utc_now(),
+            owner_id=owner_id,
+            owner_name=owner_name,
+            filename=request.filename,
+            requirement_count=request.requirement_count,
+        )
+        self._repository.add_set(review_set)
+        return review_set
+
+    def require_set(self, set_id: str, owner_id: str | None) -> ReviewSet:
+        """Return the caller's set, or raise if it does not exist or belongs to someone else."""
+        return self._repository.get_set(set_id, owner_id=owner_id)
 
     def record_delta_review(
         self,

@@ -167,6 +167,11 @@ export default function ReviewHistory() {
                   Workflow: {entry.workflow} • Subject: {entry.subject_id ?? 'N/A'} •{' '}
                   {new Date(entry.created_at).toLocaleString()}
                 </Typography>
+                {entry.set_id && (
+                  <Box>
+                    <Chip label={`Set ID: ${entry.set_id}`} size="small" variant="outlined" />
+                  </Box>
+                )}
                 {currentUser?.is_admin && (
                   <Typography variant="body2" color="text.secondary">
                     Run by: {entry.owner_name?.trim() || 'Unknown user'}

@@ -25,8 +25,10 @@ from radia_ai.features.jama_requirement_reviewer.schemas.review import (
 from radia_ai.features.jama_requirement_reviewer.schemas.review_history import (
     ApplyFindingDispositionRequest,
     ApplyRecommendationDecisionRequest,
+    CreateReviewSetRequest,
     ReviewHistoryEntry,
     ReviewHistoryListResponse,
+    ReviewSet,
     ReviewWorkflow,
 )
 
@@ -83,6 +85,10 @@ async def review_requirement(
     history_service: ReviewHistoryServiceDep,
 ) -> APIResponse[RequirementReviewResponse]:
     logger.info("requirement_review_requested", requirement_id=body.requirement_id or "")
+    if body.set_id is not None:
+        set_id = body.set_id
+        # Reject before the expensive review runs; reviews may only join the caller's own set.
+        await to_thread.run_sync(lambda: history_service.require_set(set_id, user.subject_key))
     started = perf_counter()
     response = await to_thread.run_sync(service.review_requirement, body)
     response = response.model_copy(update={"duration_ms": _elapsed_ms(started)})
@@ -96,10 +102,36 @@ async def review_requirement(
             workflow=workflow,
             jama_item_id=body.jama_item_id,
             jama_modified_date=body.jama_modified_date,
+            set_id=body.set_id,
         )
     )
     response = response.model_copy(update={"review_id": review_id})
     return APIResponse(data=response, request_id=request.state.request_id)
+
+
+@router.post(
+    "/sets",
+    response_model=APIResponse[ReviewSet],
+    summary="Start a set review run",
+    description=(
+        "Issues a set ID that groups every requirement review submitted for one uploaded "
+        "set. Pass it as set_id (with source='set') on each POST /review/requirement."
+    ),
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_review_set(
+    body: CreateReviewSetRequest,
+    request: Request,
+    user: RadiaUserDep,
+    history_service: ReviewHistoryServiceDep,
+) -> APIResponse[ReviewSet]:
+    review_set = await to_thread.run_sync(
+        lambda: history_service.create_set(
+            body, owner_id=user.subject_key, owner_name=user.display_name or user.email
+        )
+    )
+    logger.info("review_set_created", set_id=review_set.set_id)
+    return APIResponse(data=review_set, request_id=request.state.request_id)
 
 
 @router.post(

@@ -3,12 +3,14 @@ import type {
   APIResponse,
   ApplyFindingDispositionRequest,
   ApplyRecommendationDecisionRequest,
+  CreateReviewSetRequest,
   DeltaReviewInput,
   DeltaReviewResponse,
   RequirementReviewInput,
   RequirementReviewResponse,
   ReviewHistoryEntry,
   ReviewHistoryListResponse,
+  ReviewSet,
   ReviewWorkflow,
   StandardsResponse,
 } from '@/types/api';
@@ -28,6 +30,12 @@ export async function reviewRequirement(
     payload,
     { timeout: REQUIREMENT_REVIEW_TIMEOUT_MS }
   );
+  return data.data;
+}
+
+/** Start a set review run; its set_id is sent with every requirement review in the set. */
+export async function createReviewSet(payload: CreateReviewSetRequest): Promise<ReviewSet> {
+  const { data } = await apiClient.post<APIResponse<ReviewSet>>('/review/sets', payload);
   return data.data;
 }
 

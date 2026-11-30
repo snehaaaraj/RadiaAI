@@ -326,6 +326,23 @@ export interface RequirementReviewInput {
   jama_item_id?: number | null;
   /** The Jama item's modified date when it was pulled, used to detect later edits in Jama. */
   jama_modified_date?: string | null;
+  /** Set review run this requirement belongs to (only with source 'set'). */
+  set_id?: string | null;
+}
+
+/** A set review run issued by POST /review/sets; groups all its requirement reviews. */
+export interface ReviewSet {
+  set_id: string;
+  created_at: string;
+  owner_id?: string | null;
+  owner_name?: string | null;
+  filename?: string | null;
+  requirement_count: number;
+}
+
+export interface CreateReviewSetRequest {
+  filename?: string | null;
+  requirement_count: number;
 }
 
 export interface DeltaReviewInput {
@@ -543,6 +560,8 @@ export interface ReviewHistoryEntry {
   jama_write?: JamaWriteRecord | null;
   /** Server time spent running the review; absent on entries stored before it was tracked. */
   duration_ms?: number | null;
+  /** Set review run this entry belongs to; absent for individual and delta reviews. */
+  set_id?: string | null;
 }
 
 export interface ReviewHistoryListResponse {

@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from pydantic_core import PydanticCustomError
+
+# Server-issued set review id: "set-" followed by a lowercase UUID4.
+SET_ID_PATTERN = r"^set-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 class ReviewStatus(StrEnum):
@@ -333,6 +337,23 @@ class RequirementReviewInput(BaseModel):
             "that would overwrite a change made in Jama after the review."
         ),
     )
+    set_id: str | None = Field(
+        default=None,
+        pattern=SET_ID_PATTERN,
+        description=(
+            "Set review this requirement belongs to, as issued by POST /review/sets. "
+            "Only allowed when source is 'set'."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _set_id_requires_set_source(self) -> Self:
+        if self.set_id is not None and self.source != "set":
+            # PydanticCustomError (not ValueError) keeps the 422 error payload JSON-serializable.
+            raise PydanticCustomError(
+                "set_id_requires_set_source", "set_id is only allowed when source is 'set'."
+            )
+        return self
 
 
 class ReviewVersionEntry(BaseModel):

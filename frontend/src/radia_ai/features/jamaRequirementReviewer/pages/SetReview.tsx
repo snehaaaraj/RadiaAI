@@ -30,6 +30,7 @@ import { ReviewChangeSet } from '@/radia_ai/features/jamaRequirementReviewer/com
 import { FinalRecommendationPanel } from '@/radia_ai/features/jamaRequirementReviewer/components/FinalRecommendationPanel';
 import { ReviewIncompleteNotice } from '@/radia_ai/features/jamaRequirementReviewer/components/ReviewIncompleteNotice';
 import { useApplyRecommendationDecision } from '@/radia_ai/features/jamaRequirementReviewer/hooks/useReviewHistory';
+import { useReviewSetId } from '@/radia_ai/features/jamaRequirementReviewer/hooks/useReviewSetId';
 import {
   SET_REVIEW_CONCURRENCY,
   formatSetReviewError,
@@ -81,16 +82,25 @@ export default function SetReview() {
   const resultRef = useRef<HTMLDivElement | null>(null);
 
   const { statuses, isRunning, runQueue, runSingle, reset: resetQueue } = useSetReviewQueue();
+  const {
+    setId,
+    isCreating: isCreatingSet,
+    error: setIdError,
+    ensureSetId,
+    adoptForUpload,
+    reset: resetSetId,
+  } = useReviewSetId();
   const { mutate: applyDecision, isPending: isApplyingDecision } = useApplyRecommendationDecision();
 
   const buildQueueItem = useCallback(
-    (req: ParsedRequirement, index: number): SetReviewQueueItem => ({
+    (req: ParsedRequirement, index: number, reviewSetId: string): SetReviewQueueItem => ({
       key: itemKey(req, index),
       payload: {
         requirement_id: req.id,
         text: normalizeRequirementText(prepareFlatTextForNormalization(req.rawText)),
         requirement_level: 'Aircraft',
         source: 'set',
+        set_id: reviewSetId,
       },
     }),
     []
@@ -111,35 +121,42 @@ export default function SetReview() {
     try {
       const parsed = await parseRequirementsFromPdf(file);
       if (parsed.length === 0) {
+        resetSetId();
         setParseError('No requirements found in the PDF. Expected format: WR-ACR-XXX or WR-TXT-XXXX requirement IDs.');
         setIsParsing(false);
         return;
       }
+      adoptForUpload(file.name, parsed.length);
       setRequirements(parsed);
       setActiveIndex(0);
     } catch (err) {
+      resetSetId();
       setParseError(err instanceof Error ? err.message : 'Failed to parse PDF');
     } finally {
       setIsParsing(false);
     }
-  }, [resetQueue]);
+  }, [resetQueue, resetSetId, adoptForUpload]);
 
   /** Kicks off (or resumes) reviews for every requirement that has no result yet. */
-  const runAll = useCallback(() => {
+  const runAll = useCallback(async () => {
+    const reviewSetId = await ensureSetId(uploadedFilename, requirements.length);
+    if (!reviewSetId) return;
     const items = requirements
       .map((req, index) => ({ req, index }))
       .filter(({ req, index }) => (statuses[itemKey(req, index)] ?? IDLE_STATUS).state !== 'done')
-      .map(({ req, index }) => buildQueueItem(req, index));
+      .map(({ req, index }) => buildQueueItem(req, index, reviewSetId));
     void runQueue(items);
-  }, [requirements, statuses, buildQueueItem, runQueue]);
+  }, [ensureSetId, uploadedFilename, requirements, statuses, buildQueueItem, runQueue]);
 
   const retryOne = useCallback(
-    (index: number) => {
+    async (index: number) => {
       const req = requirements[index];
       if (!req) return;
-      void runSingle(buildQueueItem(req, index));
+      const reviewSetId = await ensureSetId(uploadedFilename, requirements.length);
+      if (!reviewSetId) return;
+      void runSingle(buildQueueItem(req, index, reviewSetId));
     },
-    [requirements, buildQueueItem, runSingle]
+    [ensureSetId, uploadedFilename, requirements, buildQueueItem, runSingle]
   );
 
   const goToRequirement = useCallback((index: number) => {
@@ -194,6 +211,8 @@ export default function SetReview() {
     return failures;
   }, [requirements, statuses]);
 
+  const setIdMetadata = useMemo(() => (setId ? [{ label: 'Set ID', value: setId }] : []), [setId]);
+
   const reviewedSections = useMemo<ReviewPdfSection[]>(
     () =>
       requirements
@@ -214,9 +233,10 @@ export default function SetReview() {
             { label: 'Requirement ID', value: req.id },
             { label: 'Title', value: req.title },
             ...(req.section ? [{ label: 'Section', value: req.section }] : []),
+            ...setIdMetadata,
           ],
         })),
-    [requirements, statuses]
+    [requirements, statuses, setIdMetadata]
   );
 
   const handleExportActivePdf = () => {
@@ -229,6 +249,7 @@ export default function SetReview() {
         { label: 'Requirement ID', value: activeReq.id },
         { label: 'Title', value: activeReq.title },
         ...(activeReq.section ? [{ label: 'Section', value: activeReq.section }] : []),
+        ...setIdMetadata,
       ],
     });
   };
@@ -241,7 +262,7 @@ export default function SetReview() {
   };
 
   // Guard navigation: dirty while a set is loaded/parsing/reviewing.
-  const isDirty = requirements.length > 0 || isParsing || isRunning;
+  const isDirty = requirements.length > 0 || isParsing || isRunning || isCreatingSet;
   useNavigationGuard(isDirty);
 
   const handleClearAll = () => {
@@ -251,6 +272,7 @@ export default function SetReview() {
     setUploadedFilename('');
     setShowSummary(false);
     resetQueue();
+    resetSetId();
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -318,22 +340,35 @@ export default function SetReview() {
               <Box display="flex" alignItems="center" gap={2} flexWrap="wrap">
                 <Button
                   variant="contained"
-                  startIcon={isRunning ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon />}
-                  onClick={runAll}
-                  disabled={isRunning || (allSettled && counts.errored === 0)}
+                  startIcon={
+                    isRunning || isCreatingSet ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon />
+                  }
+                  onClick={() => void runAll()}
+                  disabled={isRunning || isCreatingSet || (allSettled && counts.errored === 0)}
                 >
-                  {isRunning
-                    ? `Reviewing set... (${counts.settled}/${requirements.length})`
-                    : hasStarted
-                      ? 'Resume AI Review of set'
-                      : 'Run AI Review on all requirements'}
+                  {isCreatingSet
+                    ? 'Starting set review...'
+                    : isRunning
+                      ? `Reviewing set... (${counts.settled}/${requirements.length})`
+                      : hasStarted
+                        ? 'Resume AI Review of set'
+                        : 'Run AI Review on all requirements'}
                 </Button>
+                {setId && <Chip label={`Set ID: ${setId}`} size="small" variant="outlined" />}
                 {isRunning && (
                   <Typography variant="caption" color="text.secondary">
                     {counts.inFlight} in progress or queued - results appear as each requirement finishes.
                   </Typography>
                 )}
               </Box>
+
+              {setIdError != null && (
+                <ErrorDisplay
+                  error={setIdError}
+                  context="Set Review · starting set"
+                  onRetry={() => void runAll()}
+                />
+              )}
 
               <Box>
                 <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
@@ -406,6 +441,7 @@ export default function SetReview() {
               {counts.done} of {requirements.length} requirement{requirements.length !== 1 ? 's' : ''} reviewed
               successfully{counts.errored > 0 ? `, ${counts.errored} failed` : ''}.
             </Typography>
+            {setId && <Chip label={`Set ID: ${setId}`} size="small" variant="outlined" />}
             {failedItems.length > 0 && (
               <Alert severity="warning" sx={{ width: '100%' }}>
                 <Typography variant="body2" fontWeight={600} gutterBottom>
@@ -547,6 +583,7 @@ export default function SetReview() {
             metadata={[
               { label: 'Requirement ID', value: activeReq?.id ?? 'N/A' },
               { label: 'Title', value: activeReq?.title ?? 'N/A' },
+              ...setIdMetadata,
             ]}
           />
           <Paper variant="outlined" sx={requirementReviewStyles.sectionPaper}>

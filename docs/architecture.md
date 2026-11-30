@@ -59,7 +59,7 @@ The frontend is a single-page application built with React and TypeScript.
 - `/` - Launchpad with links to the available tools
 - `/workspace` - Reviewer home
 - `/review/requirement` - Single requirement review
-- `/review/set` - Review multiple requirements parsed from a PDF
+- `/review/set` - Review multiple requirements parsed from a PDF; every review in one run shares a server-issued Set ID (kept across a reload in the same tab for the same file)
 - `/review/delta` - Delta review
 - `/review/history` - Review history
 - `/standards` - Standards catalog

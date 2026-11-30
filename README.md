@@ -442,7 +442,8 @@ app role unless noted. See [docs/authentication.md](./docs/authentication.md).
 | GET | `/api/v1/auth/me` | Signed-in user, effective roles, and permissions |
 | GET | `/api/v1/review/version` | Reviewer bundle version + determinism metadata |
 | GET | `/api/v1/standards` | Standards/reference libraries (SharePoint or fallback) |
-| POST | `/api/v1/review/requirement` | AI-powered individual requirement review |
+| POST | `/api/v1/review/requirement` | AI-powered individual requirement review (response and history include `duration_ms`, the time taken) |
+| POST | `/api/v1/review/sets` | Start a Set Review run; returns a `set_id` sent (with `source: "set"`) on each requirement review so the whole set can be tracked. Only the creator can add reviews to it |
 | POST | `/api/v1/review/delta` | Score changed requirements against their baseline (no rewrites proposed) |
 | GET | `/api/v1/review/history` | The caller's review runs (`Radia.Admin` sees everyone's) |
 | POST | `/api/v1/review/history/{id}/disposition` | Apply finding disposition (Accepted/Rejected/Deferred) on your own review |
