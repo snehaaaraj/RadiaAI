@@ -141,6 +141,13 @@ def _strip_html(value: str | None) -> str:
     return "\n".join(line for line in lines if line != "").strip()
 
 
+def _text_field(fields: dict[str, Any], name: str, item_type_id: int | None) -> str | None:
+    """Read a text field by name, including item-type custom fields keyed ``name$<itemTypeId>``."""
+    keys = [name, f"{name}${item_type_id}"] if item_type_id is not None else [name]
+    keys += [key for key in fields if key.startswith(f"{name}$")]
+    return next((fields[key] for key in keys if isinstance(fields.get(key), str)), None)
+
+
 def plain_text_to_jama_html(text: str) -> str:
     """Convert plain text into the rich-text HTML Jama stores in its Description field.
 
@@ -363,7 +370,7 @@ class JamaClient:
             global_id=raw.get("globalId"),
             name=str(fields.get("name", "") or ""),
             description=_strip_html(fields.get("description")),
-            rationale=_strip_html(fields.get("rationale")),
+            rationale=_strip_html(_text_field(fields, "rationale", raw.get("itemType"))),
             status=str(status) if status is not None else None,
             item_type_id=raw.get("itemType"),
             project_id=project_id,

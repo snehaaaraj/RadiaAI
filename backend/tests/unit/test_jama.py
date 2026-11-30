@@ -80,7 +80,7 @@ def jama_client(test_app) -> Iterator[None]:
                 "fields": {
                     "name": "Braking response requirement",
                     "description": "<p>The system <b>shall</b> stop within 50&nbsp;m.</p>",
-                    "rationale": "<p>To ensure adequate stopping distance.</p>",
+                    "rationale$33": "<p>To ensure adequate stopping distance.</p>",
                     "status": "Approved",
                 },
             }
