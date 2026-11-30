@@ -86,6 +86,14 @@ class ReviewHistoryService:
         """Return the caller's set, or raise if it does not exist or belongs to someone else."""
         return self._repository.get_set(set_id, owner_id=owner_id)
 
+    def list_set_results(self, set_id: str, owner_id: str | None) -> ReviewHistoryListResponse:
+        """Every review recorded for the caller's set, newest first."""
+        review_set = self.require_set(set_id, owner_id)
+        # Bounded by the set size (plus retries), not the default page size.
+        limit = max(review_set.requirement_count * 4, 100)
+        entries = self._repository.list_entries(limit=limit, owner_id=owner_id, set_id=set_id)
+        return ReviewHistoryListResponse(total=len(entries), entries=entries)
+
     def record_delta_review(
         self,
         subject_id: str | None,

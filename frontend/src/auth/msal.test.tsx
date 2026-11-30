@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePersistentState } from '@/hooks/usePersistentState';
-import { REQUIREMENT_REVIEW_FORM_KEY } from '@/radia_ai/features/jamaRequirementReviewer/persistedReviewKeys';
+import {
+  REQUIREMENT_REVIEW_FORM_KEY,
+  SET_REVIEW_STATE_KEY,
+} from '@/radia_ai/features/jamaRequirementReviewer/persistedReviewKeys';
 import { signOut } from './msal';
 
 const mocks = vi.hoisted(() => ({
@@ -73,11 +76,13 @@ describe('signing out with a retained requirement form', () => {
     localStorage.setItem(REQUIREMENT_REVIEW_FORM_KEY, JSON.stringify({
       jamaPicker: { inputValue: 'Operational Requirements', projectId: 7 },
     }));
+    localStorage.setItem(SET_REVIEW_STATE_KEY, '{"requirements":[]}');
     localStorage.setItem('theme', 'dark');
     const account = { homeAccountId: 'account' };
     mocks.getActiveAccount.mockReturnValue(account);
     mocks.logoutRedirect.mockImplementation(async () => {
       expect(localStorage.getItem(REQUIREMENT_REVIEW_FORM_KEY)).toBeNull();
+      expect(localStorage.getItem(SET_REVIEW_STATE_KEY)).toBeNull();
     });
 
     await signOut();

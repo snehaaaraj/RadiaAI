@@ -59,7 +59,7 @@ The frontend is a single-page application built with React and TypeScript.
 - `/` - Launchpad with links to the available tools
 - `/workspace` - Reviewer home
 - `/review/requirement` - Single requirement review
-- `/review/set` - Review multiple requirements parsed from a PDF; every review in one run shares a server-issued Set ID (kept across a reload in the same tab for the same file)
+- `/review/set` - Review multiple requirements parsed from a PDF; every review in one run shares a server-issued Set ID. The set (requirements, results, Set ID) is saved in localStorage so a browser reload restores it. Completed reviews are never re-run; reviews the server was already running are awaited by polling `/review/sets/{set_id}/results` and re-run only if no result arrives within the server's runtime limit; queued reviews that were never sent start again. It is cleared by "Yes, discard", Clear Review, a new upload, or sign-out
 - `/review/delta` - Delta review
 - `/review/history` - Review history
 - `/standards` - Standards catalog

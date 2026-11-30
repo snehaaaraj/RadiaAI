@@ -47,6 +47,20 @@ def test_set_review_id_groups_requirement_reviews(client: TestClient) -> None:
     ]
     assert {e["review_id"] for e in entries if e.get("set_id") == set_id} == review_ids
 
+    # A reloaded page recovers finished reviews through the set's own results endpoint.
+    results = client.get(f"/api/v1/review/sets/{set_id}/results").json()["data"]["entries"]
+    assert {e["review_id"] for e in results} == review_ids
+    assert {e["subject_id"] for e in results} == {"REQ-1", "REQ-2"}
+
+
+@pytest.mark.unit
+def test_set_results_reject_unknown_set_id(client: TestClient) -> None:
+    unknown = client.get("/api/v1/review/sets/set-00000000-0000-4000-8000-000000000000/results")
+    assert unknown.status_code == 422
+    assert unknown.json()["error"]["message"] == "Set review ID not found."
+    malformed = client.get("/api/v1/review/sets/not-a-set/results")
+    assert malformed.status_code == 422
+
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
@@ -83,6 +97,8 @@ def test_require_set_hides_other_users_sets() -> None:
     assert service.require_set(review_set.set_id, "alice") == review_set
     with pytest.raises(ValidationError, match="Set review ID not found"):
         service.require_set(review_set.set_id, "bob")
+    with pytest.raises(ValidationError, match="Set review ID not found"):
+        service.list_set_results(review_set.set_id, "bob")
 
 
 @pytest.mark.unit

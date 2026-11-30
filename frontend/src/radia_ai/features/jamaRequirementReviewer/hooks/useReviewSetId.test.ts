@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createReviewSet } from '@/radia_ai/features/jamaRequirementReviewer/api/review';
-import { REVIEW_SET_STORAGE_KEY, useReviewSetId } from './useReviewSetId';
+import { useReviewSetId } from './useReviewSetId';
 import type { ReviewSet } from '@/types/api';
 
 vi.mock('@/radia_ai/features/jamaRequirementReviewer/api/review', () => ({
@@ -17,7 +17,6 @@ function reviewSet(setId: string): ReviewSet {
 describe('useReviewSetId', () => {
   beforeEach(() => {
     createMock.mockReset();
-    sessionStorage.clear();
   });
 
   it('creates the set once even when several reviews start at the same time', async () => {
@@ -38,22 +37,16 @@ describe('useReviewSetId', () => {
     expect(result.current.setId).toBe('set-a');
   });
 
-  it('reuses the stored set after a reload only for the same file', async () => {
-    createMock.mockResolvedValue(reviewSet('set-a'));
-    const first = renderHook(() => useReviewSetId());
+  it('keeps a restored set id without creating a new one', async () => {
+    const { result } = renderHook(() => useReviewSetId('set-restored'));
+
+    let id: string | null = null;
     await act(async () => {
-      await first.result.current.ensureSetId('spec.pdf', 3);
+      id = await result.current.ensureSetId('spec.pdf', 3);
     });
-    first.unmount();
 
-    // A fresh hook instance stands in for the page after a reload.
-    const reloaded = renderHook(() => useReviewSetId());
-    act(() => reloaded.result.current.adoptForUpload('spec.pdf', 3));
-    expect(reloaded.result.current.setId).toBe('set-a');
-
-    act(() => reloaded.result.current.adoptForUpload('other.pdf', 3));
-    expect(reloaded.result.current.setId).toBeNull();
-    expect(sessionStorage.getItem(REVIEW_SET_STORAGE_KEY)).toBeNull();
+    expect(id).toBe('set-restored');
+    expect(createMock).not.toHaveBeenCalled();
   });
 
   it('starts a new set after reset and ignores a creation that finishes afterwards', async () => {
@@ -72,7 +65,6 @@ describe('useReviewSetId', () => {
     });
 
     expect(result.current.setId).toBeNull();
-    expect(sessionStorage.getItem(REVIEW_SET_STORAGE_KEY)).toBeNull();
 
     createMock.mockResolvedValue(reviewSet('set-b'));
     await act(async () => {

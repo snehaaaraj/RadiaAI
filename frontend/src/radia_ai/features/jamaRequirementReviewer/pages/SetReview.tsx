@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -32,6 +32,10 @@ import { ReviewIncompleteNotice } from '@/radia_ai/features/jamaRequirementRevie
 import { useApplyRecommendationDecision } from '@/radia_ai/features/jamaRequirementReviewer/hooks/useReviewHistory';
 import { useReviewSetId } from '@/radia_ai/features/jamaRequirementReviewer/hooks/useReviewSetId';
 import {
+  useSetReviewRecovery,
+  type AwaitedSetReview,
+} from '@/radia_ai/features/jamaRequirementReviewer/hooks/useSetReviewRecovery';
+import {
   SET_REVIEW_CONCURRENCY,
   formatSetReviewError,
   useSetReviewQueue,
@@ -52,6 +56,12 @@ import {
   type ReviewPdfSection,
 } from '@/radia_ai/features/jamaRequirementReviewer/utils/reviewPdfExport';
 import type { RequirementReviewResponse } from '@/types/api';
+import {
+  clearSetReview,
+  loadSetReview,
+  restoreStatuses,
+  saveSetReview,
+} from '@/radia_ai/features/jamaRequirementReviewer/utils/setReviewPersistence';
 import { normalizeRequirementText, prepareFlatTextForNormalization } from '@/radia_ai/features/jamaRequirementReviewer/utils/requirementNormalization';
 import { useNavigationGuard } from '@/hooks/useNavigationGuard';
 import { requirementReviewStyles } from './RequirementReview.styles';
@@ -63,6 +73,22 @@ function itemKey(req: ParsedRequirement, index: number): string {
   return `${index}:${req.id}`;
 }
 
+function reviewText(req: ParsedRequirement): string {
+  return normalizeRequirementText(prepareFlatTextForNormalization(req.rawText));
+}
+
+/** Reviews the server was running when the page reloaded, with what is needed to find their results. */
+function awaitedReviews(
+  requirements: ParsedRequirement[],
+  inFlight: Array<{ key: string; startedAt: number }>
+): AwaitedSetReview[] {
+  const byKey = new Map(requirements.map((req, index) => [itemKey(req, index), req]));
+  return inFlight.flatMap(({ key, startedAt }) => {
+    const req = byKey.get(key);
+    return req ? [{ key, requirementId: req.id, text: reviewText(req), startedAt }] : [];
+  });
+}
+
 function StatusIcon({ state }: { state: SetReviewItemStatus['state'] }) {
   if (state === 'done') return <CheckCircleIcon color="success" fontSize="small" />;
   if (state === 'reviewing') return <CircularProgress size={18} color="primary" />;
@@ -72,24 +98,31 @@ function StatusIcon({ state }: { state: SetReviewItemStatus['state'] }) {
 }
 
 export default function SetReview() {
-  const [requirements, setRequirements] = useState<ParsedRequirement[]>([]);
-  const [activeIndex, setActiveIndex] = useState<number>(-1);
+  // Read once: the set saved before a reload (cleared on discard, Clear Review or a new upload).
+  const [restored] = useState(loadSetReview);
+  const [restoredQueue] = useState(() => restoreStatuses(restored?.statuses));
+  const [requirements, setRequirements] = useState<ParsedRequirement[]>(restored?.requirements ?? []);
+  const [activeIndex, setActiveIndex] = useState<number>(
+    restored ? Math.min(Math.max(restored.activeIndex, 0), restored.requirements.length - 1) : -1
+  );
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [uploadedFilename, setUploadedFilename] = useState('');
-  const [showSummary, setShowSummary] = useState(false);
+  const [uploadedFilename, setUploadedFilename] = useState(restored?.filename ?? '');
+  const [showSummary, setShowSummary] = useState(restored?.showSummary ?? false);
+  const [persistFailed, setPersistFailed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
 
-  const { statuses, isRunning, runQueue, runSingle, reset: resetQueue } = useSetReviewQueue();
+  const { statuses, isRunning, runQueue, runSingle, reset: resetQueue, settle } = useSetReviewQueue(
+    restoredQueue.statuses
+  );
   const {
     setId,
     isCreating: isCreatingSet,
     error: setIdError,
     ensureSetId,
-    adoptForUpload,
     reset: resetSetId,
-  } = useReviewSetId();
+  } = useReviewSetId(restored?.setId ?? null);
   const { mutate: applyDecision, isPending: isApplyingDecision } = useApplyRecommendationDecision();
 
   const buildQueueItem = useCallback(
@@ -97,7 +130,7 @@ export default function SetReview() {
       key: itemKey(req, index),
       payload: {
         requirement_id: req.id,
-        text: normalizeRequirementText(prepareFlatTextForNormalization(req.rawText)),
+        text: reviewText(req),
         requirement_level: 'Aircraft',
         source: 'set',
         set_id: reviewSetId,
@@ -105,6 +138,62 @@ export default function SetReview() {
     }),
     []
   );
+
+  /** Queues every requirement that matches ``include``, after making sure the set has an id. */
+  const runItems = useCallback(
+    async (include: (key: string) => boolean) => {
+      const reviewSetId = await ensureSetId(uploadedFilename, requirements.length);
+      if (!reviewSetId) return;
+      const items = requirements
+        .map((req, index) => ({ req, index }))
+        .filter(({ req, index }) => include(itemKey(req, index)))
+        .map(({ req, index }) => buildQueueItem(req, index, reviewSetId));
+      void runQueue(items);
+    },
+    [ensureSetId, uploadedFilename, requirements, buildQueueItem, runQueue]
+  );
+
+  /** Kicks off (or resumes) reviews for every requirement that is not done or already running. */
+  const runAll = useCallback(
+    () =>
+      runItems((key) => {
+        const state = (statuses[key] ?? IDLE_STATUS).state;
+        return state === 'pending' || state === 'error';
+      }),
+    [runItems, statuses]
+  );
+
+  // Queued reviews that were never sent before the page reloaded start straight away.
+  const interruptedRef = useRef(restoredQueue.interruptedKeys);
+  useEffect(() => {
+    const interrupted = new Set(interruptedRef.current);
+    if (interrupted.size === 0) return;
+    interruptedRef.current = [];
+    void runItems((key) => interrupted.has(key));
+  }, [runItems]);
+
+  // Reviews the server was already running keep going there; wait for their results rather
+  // than sending them again, and only re-run any whose result never arrives.
+  const [initialAwaited] = useState(() =>
+    awaitedReviews(restored?.requirements ?? [], restoredQueue.inFlight)
+  );
+  const statusesRef = useRef(statuses);
+  useEffect(() => {
+    statusesRef.current = statuses;
+  }, [statuses]);
+  const { awaitingKeys, cancel: cancelRecovery } = useSetReviewRecovery(initialAwaited, {
+    setId,
+    onRecovered: (key, result) => settle(key, { state: 'done', result }),
+    onExpired: (keys) => {
+      const expired = new Set(keys);
+      void runItems((key) => expired.has(key));
+    },
+    knownReviewIds: () =>
+      Object.values(statusesRef.current).flatMap((status) =>
+        status.result?.review_id ? [status.result.review_id] : []
+      ),
+  });
+  const isRecovering = awaitingKeys.length > 0;
 
   const handleFileUpload = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -117,36 +206,25 @@ export default function SetReview() {
     setShowSummary(false);
     setUploadedFilename(file.name);
     resetQueue();
+    cancelRecovery();
+    // A new file is a new set review run.
+    resetSetId();
 
     try {
       const parsed = await parseRequirementsFromPdf(file);
       if (parsed.length === 0) {
-        resetSetId();
         setParseError('No requirements found in the PDF. Expected format: WR-ACR-XXX or WR-TXT-XXXX requirement IDs.');
         setIsParsing(false);
         return;
       }
-      adoptForUpload(file.name, parsed.length);
       setRequirements(parsed);
       setActiveIndex(0);
     } catch (err) {
-      resetSetId();
       setParseError(err instanceof Error ? err.message : 'Failed to parse PDF');
     } finally {
       setIsParsing(false);
     }
-  }, [resetQueue, resetSetId, adoptForUpload]);
-
-  /** Kicks off (or resumes) reviews for every requirement that has no result yet. */
-  const runAll = useCallback(async () => {
-    const reviewSetId = await ensureSetId(uploadedFilename, requirements.length);
-    if (!reviewSetId) return;
-    const items = requirements
-      .map((req, index) => ({ req, index }))
-      .filter(({ req, index }) => (statuses[itemKey(req, index)] ?? IDLE_STATUS).state !== 'done')
-      .map(({ req, index }) => buildQueueItem(req, index, reviewSetId));
-    void runQueue(items);
-  }, [ensureSetId, uploadedFilename, requirements, statuses, buildQueueItem, runQueue]);
+  }, [resetQueue, resetSetId, cancelRecovery]);
 
   const retryOne = useCallback(
     async (index: number) => {
@@ -262,8 +340,30 @@ export default function SetReview() {
   };
 
   // Guard navigation: dirty while a set is loaded/parsing/reviewing.
-  const isDirty = requirements.length > 0 || isParsing || isRunning || isCreatingSet;
+  const isDirty = requirements.length > 0 || isParsing || isRunning || isCreatingSet || isRecovering;
   useNavigationGuard(isDirty);
+
+  // Save after every change so a browser reload restores the set.
+  useEffect(() => {
+    if (requirements.length === 0) {
+      clearSetReview();
+      setPersistFailed(false);
+      return;
+    }
+    const saved = saveSetReview({
+      filename: uploadedFilename,
+      requirements,
+      activeIndex,
+      showSummary,
+      setId,
+      statuses,
+    });
+    setPersistFailed(!saved);
+  }, [requirements, uploadedFilename, activeIndex, showSummary, setId, statuses]);
+
+  // Unmounting means the user left the page (after "Yes, discard" when a set was loaded) or
+  // signed out. A browser reload never runs this cleanup, so the saved set survives it.
+  useEffect(() => () => clearSetReview(), []);
 
   const handleClearAll = () => {
     setRequirements([]);
@@ -272,6 +372,7 @@ export default function SetReview() {
     setUploadedFilename('');
     setShowSummary(false);
     resetQueue();
+    cancelRecovery();
     resetSetId();
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -334,6 +435,11 @@ export default function SetReview() {
           </Box>
 
           {parseError && <Alert severity="error">{parseError}</Alert>}
+          {persistFailed && (
+            <Alert severity="warning">
+              This set is too large to save in the browser, so reloading the page will lose its progress.
+            </Alert>
+          )}
 
           {requirements.length > 0 && (
             <>
@@ -361,6 +467,14 @@ export default function SetReview() {
                   </Typography>
                 )}
               </Box>
+
+              {isRecovering && (
+                <Alert severity="info" icon={<CircularProgress size={18} />}>
+                  {awaitingKeys.length} review{awaitingKeys.length !== 1 ? 's were' : ' was'} still running
+                  on the server when the page reloaded. Waiting for{' '}
+                  {awaitingKeys.length !== 1 ? 'their results' : 'its result'} instead of starting again.
+                </Alert>
+              )}
 
               {setIdError != null && (
                 <ErrorDisplay

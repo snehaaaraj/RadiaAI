@@ -29,6 +29,8 @@ export interface SetReviewItemStatus {
   state: SetReviewItemState;
   result?: RequirementReviewResponse;
   error?: SetReviewItemError;
+  /** Epoch ms when the request was sent; lets a reloaded page wait for the server's result. */
+  startedAt?: number;
 }
 
 type StatusMap = Record<string, SetReviewItemStatus>;
@@ -95,8 +97,8 @@ export function formatSetReviewError(error: SetReviewItemError): string {
  * has to trigger the review once for the whole set. Items start as soon as a
  * worker slot frees up rather than waiting for the user to step to them.
  */
-export function useSetReviewQueue() {
-  const [statuses, setStatuses] = useState<StatusMap>({});
+export function useSetReviewQueue(initialStatuses?: StatusMap) {
+  const [statuses, setStatuses] = useState<StatusMap>(() => initialStatuses ?? {});
   const [isRunning, setIsRunning] = useState(false);
   const inFlightRef = useRef<Set<string>>(new Set());
   const cancelledRef = useRef(false);
@@ -118,9 +120,9 @@ export function useSetReviewQueue() {
   const runOne = useCallback(
     async (item: SetReviewQueueItem) => {
       inFlightRef.current.add(item.key);
-      patch(item.key, { state: 'reviewing' });
       try {
         for (let attempt = 0; attempt < 2; attempt += 1) {
+          patch(item.key, { state: 'reviewing', startedAt: Date.now() });
           try {
             const result = await reviewRequirement(item.payload);
             if (result.completion.status === 'failed' && attempt === 0) continue;
@@ -188,5 +190,5 @@ export function useSetReviewQueue() {
     setIsRunning(false);
   }, []);
 
-  return { statuses, isRunning, runQueue, runSingle, reset };
+  return { statuses, isRunning, runQueue, runSingle, reset, settle: patch };
 }

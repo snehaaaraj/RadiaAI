@@ -22,6 +22,9 @@ import type {
  */
 const REQUIREMENT_REVIEW_TIMEOUT_MS = 230_000;
 
+/** How long after a review starts the server can still record its result (Azure's 240s limit plus margin). */
+export const REQUIREMENT_REVIEW_MAX_RUNTIME_MS = 260_000;
+
 export async function reviewRequirement(
   payload: RequirementReviewInput
 ): Promise<RequirementReviewResponse> {
@@ -37,6 +40,14 @@ export async function reviewRequirement(
 export async function createReviewSet(payload: CreateReviewSetRequest): Promise<ReviewSet> {
   const { data } = await apiClient.post<APIResponse<ReviewSet>>('/review/sets', payload);
   return data.data;
+}
+
+/** Every review the server recorded for one of the caller's sets, newest first. */
+export async function fetchReviewSetResults(setId: string): Promise<ReviewHistoryEntry[]> {
+  const { data } = await apiClient.get<APIResponse<ReviewHistoryListResponse>>(
+    `/review/sets/${encodeURIComponent(setId)}/results`
+  );
+  return data.data.entries;
 }
 
 export async function reviewDelta(payload: DeltaReviewInput): Promise<DeltaReviewResponse> {

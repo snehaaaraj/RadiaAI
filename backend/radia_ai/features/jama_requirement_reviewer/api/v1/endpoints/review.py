@@ -3,7 +3,7 @@
 from time import perf_counter
 
 from anyio import to_thread
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, Path, Query, Request, status
 
 from app.core.logging import get_logger
 from app.core.security import RadiaUserDep
@@ -15,6 +15,7 @@ from radia_ai.features.jama_requirement_reviewer.dependencies.container import (
     ReviewHistoryServiceDep,
     ReviewVersionServiceDep,
 )
+from radia_ai.features.jama_requirement_reviewer.models.review_models import SET_ID_PATTERN
 from radia_ai.features.jama_requirement_reviewer.schemas.review import (
     DeltaReviewInput,
     DeltaReviewResponse,
@@ -132,6 +133,29 @@ async def create_review_set(
     )
     logger.info("review_set_created", set_id=review_set.set_id)
     return APIResponse(data=review_set, request_id=request.state.request_id)
+
+
+@router.get(
+    "/sets/{set_id}/results",
+    response_model=APIResponse[ReviewHistoryListResponse],
+    summary="List the reviews recorded for a set review run",
+    description=(
+        "Returns every review stored with this set ID, newest first. Only the user who "
+        "created the set can read it; lets a reloaded page pick up reviews that finished "
+        "on the server while the browser was away."
+    ),
+    status_code=status.HTTP_200_OK,
+)
+async def get_review_set_results(
+    request: Request,
+    user: RadiaUserDep,
+    history_service: ReviewHistoryServiceDep,
+    set_id: str = Path(pattern=SET_ID_PATTERN),
+) -> APIResponse[ReviewHistoryListResponse]:
+    results = await to_thread.run_sync(
+        lambda: history_service.list_set_results(set_id, owner_id=user.subject_key)
+    )
+    return APIResponse(data=results, request_id=request.state.request_id)
 
 
 @router.post(

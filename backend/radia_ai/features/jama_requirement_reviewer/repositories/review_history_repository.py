@@ -122,8 +122,9 @@ class ReviewHistoryRepository:
         workflow: ReviewWorkflow | None = None,
         limit: int = 100,
         owner_id: str | None = None,
+        set_id: str | None = None,
     ) -> list[ReviewHistoryEntry]:
-        """List newest entries first; ``owner_id`` restricts to one user's reviews."""
+        """List newest entries first; ``owner_id``/``set_id`` restrict to one user or set."""
         # Auto-cleanup on every list call (lightweight, runs async in background on Vercel)
         try:
             deleted = self.cleanup_old_entries()
@@ -149,6 +150,8 @@ class ReviewHistoryRepository:
             if workflow is not None and entry.workflow != workflow:
                 continue
             if owner_id is not None and entry.owner_id != owner_id:
+                continue
+            if set_id is not None and entry.set_id != set_id:
                 continue
             entries.append(entry)
         return entries
