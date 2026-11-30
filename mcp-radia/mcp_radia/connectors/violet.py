@@ -43,6 +43,10 @@ class VioletSettings(BaseSettings):
         description="Violet authentication mode. OAuth is deferred pending provider details.",
     )
     api_key: str = Field(default="", repr=False, description="Violet user API key.")
+    require_user_api_key: bool = Field(
+        default=False,
+        description="Require a user-specific key on each trusted HTTP request.",
+    )
     timeout_seconds: float = Field(default=20.0, gt=0, description="Per-call timeout.")
 
     @property
@@ -78,6 +82,36 @@ class VioletMCPClient:
     @property
     def is_configured(self) -> bool:
         return self._settings.is_configured
+
+    @property
+    def requires_user_api_key(self) -> bool:
+        return self._settings.require_user_api_key
+
+    def with_api_key(self, api_key: str) -> "VioletMCPClient":
+        """Create an independent client and session for a single user's API key."""
+        return VioletMCPClient(self._settings.model_copy(update={"api_key": api_key}))
+
+    async def call_with_api_key(
+        self, api_key: str, name: str, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Use a short-lived session which is never shared with another user."""
+        scoped = self.with_api_key(api_key)
+        try:
+            with anyio.fail_after(self._settings.timeout_seconds):
+                async with scoped.lifespan():
+                    return await scoped.call_tool(name, arguments)
+        except TimeoutError as exc:
+            raise ConnectorServiceError(
+                "Violet MCP timed out. Try again or narrow the request.",
+                system=SYSTEM,
+                operation=name,
+            ) from exc
+        except (httpx2.HTTPError, MCPError) as exc:
+            raise ConnectorServiceError(
+                "Could not reach Violet MCP. Try again later.",
+                system=SYSTEM,
+                operation=name,
+            ) from exc
 
     @asynccontextmanager
     async def lifespan(self) -> AsyncIterator[None]:

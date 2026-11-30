@@ -30,6 +30,11 @@ implementation. The existing MCP HTTP endpoint must remain private.
   for chat. The service itself registers additional Jira, Confluence and Violet
   tools backed by configured shared credentials. Those tools cannot be exposed
   to employees as individually authorized tools without additional controls.
+- The [combined Container Apps template](infra/aca-apps.bicep) currently
+  configures the backend-to-MCP URL with `http://`. The existing Jama
+  credential passthrough must be moved to a verified encrypted transport before
+  production rollout. The new personal Violet-key forwarding path refuses
+  non-HTTPS URLs; it cannot be enabled on that template as written.
 - The current [Container Apps template](infra/mcp-radia.bicep) keeps MCP ingress
   internal and defaults to one replica. The HTTP CLI uses stateful sessions;
   the ASGI builder also supports stateless mode. Neither is evidence that a
@@ -52,22 +57,21 @@ tool discovery and execution against the same server-side authorization policy.
 It must strip untrusted identity headers and never let a client use the private
 service token. Review log and error handling for secrets.
 
-Begin with an explicitly approved user-scoped tool set. Jira, Confluence and
-Violet currently depend on shared upstream credentials and require a separate
-authorization design before external exposure. The existing Jama write preview
-binds a token to the Jama account and snapshot, but its explicit human approval
-is a client responsibility, not independently established by the server.
-The selected approach is to rely on Claude and VS Code tool-approval prompts.
-This does not prevent a client that suppresses or bypasses approvals from
-confirming a preview; enterprise policy and client behavior must be evaluated
-before enabling external writes. The preview itself is not proof of approval.
+Focus the external integration on Jama and Violet; leave Jira and Confluence
+unchanged and unavailable externally for now. Users link their Jama API
+credentials in Radia after connecting their MCP client. The selected approach
+for Violet is for each user to link a personal API key stored encrypted in
+Radia. A private per-request Violet key path and a no-shared-key-fallback mode
+are implemented, but Violet account storage, linking and external authentication
+are not. The existing shared-key Violet pilot is not per-user.
 
-The requested target includes all current connectors. The selected initial
-approach for Jira, Confluence and Violet is for each user to link personal API
-credentials stored encrypted in Radia. Per-user connector linking, secure
-retrieval, identity validation and isolation are not yet implemented. In
-particular, the Violet pilot currently uses one configured user's key for all
-calls; it must not be exposed as though it carried each caller's permissions.
+The user requires an explicit Yes click showing the exact before and after
+values inside Claude or VS Code. The current Jama preview binds a token to the
+Jama account and snapshot, but the model can supply `confirmed=true`; it is not
+proof that a user clicked Yes. Client approval settings may suppress prompts,
+and the confirmation call currently carries a token rather than a readable
+preview. Do not expose external writes until a suitable client interaction is
+implemented and tested in both clients; fail closed where it is unsupported.
 
 Claude remote connectors connect from Anthropic infrastructure, so the public
 HTTPS endpoint and enterprise data-sharing policy need IT approval. VS Code
@@ -96,15 +100,15 @@ federation for CI/CD where available, and a tested revision rollback strategy.
 
 ## Implementation sequence
 
-1. Implement per-user upstream authorization for each connector. Confirm
-   Claude network/data approval and supported Entra client registration, then
-   verify client OAuth compatibility.
+1. Implement user-scoped Jama and Violet authorization. Confirm Claude
+   network/data approval and supported Entra client registration, then verify
+   client OAuth compatibility.
 2. Implement and test a user-authenticated MCP boundary and matching discovery
    and execution authorization, reusing existing backend identity and Jama
    services. Preserve the private service interface and local development.
 3. Implement safe replica/session behavior and secure key management; test
-   isolation, transport, restart and concurrent calls. Test the selected
-   client-enforced write approval flow and document its security limitations.
+   isolation, transport, restart and concurrent calls. Implement and test a
+   Yes/No preview interaction in both clients before enabling external writes.
 4. Configure Azure deployment, health, monitoring and least-privilege identities;
    add CI/CD and rollback verification without embedding secrets.
 5. Document administrator and user onboarding, tool development and refresh

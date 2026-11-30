@@ -128,6 +128,45 @@ async def test_violet_tools_are_offered_only_when_explicitly_allowlisted() -> No
     assert fake.calls == [("violet_explore_entities", {"keyword": "battery"}, {})]
 
 
+async def test_violet_key_is_forwarded_only_to_violet_tools() -> None:
+    fake = FakeTransport(
+        tools=[
+            MCPToolDescriptor(name="violet_list_programs", description="", input_schema={}),
+            MCPToolDescriptor(name="jama_search", description="", input_schema={}),
+        ]
+    )
+    adapter = _adapter_with_fake_transport(
+        _enabled_settings(allowed_tools=["violet_list_programs", "jama_search"]), fake
+    )
+
+    await adapter.call_tool("violet_list_programs", {}, violet_api_key="alice-key")
+    await adapter.call_tool("violet_list_programs", {}, violet_api_key="bob-key")
+    await adapter.call_tool("jama_search", {}, violet_api_key="alice-key")
+
+    assert fake.calls == [
+        ("violet_list_programs", {}, {"X-Radia-Violet-Api-Key": "alice-key"}),
+        ("violet_list_programs", {}, {"X-Radia-Violet-Api-Key": "bob-key"}),
+        ("jama_search", {}, {}),
+    ]
+
+
+async def test_violet_key_is_not_sent_over_plain_http() -> None:
+    fake = FakeTransport(
+        tools=[MCPToolDescriptor(name="violet_list_programs", description="", input_schema={})]
+    )
+    adapter = _adapter_with_fake_transport(
+        _enabled_settings(
+            server_url="http://mcp-radia.internal/mcp",
+            allowed_tools=["violet_list_programs"],
+        ),
+        fake,
+    )
+
+    with pytest.raises(MCPUnavailableError, match="HTTPS"):
+        await adapter.call_tool("violet_list_programs", {}, violet_api_key="secret-key")
+    assert fake.calls == []
+
+
 async def test_rejects_a_tool_not_on_the_allowlist_even_if_mcp_radia_advertises_it() -> None:
     fake = FakeTransport(
         tools=[MCPToolDescriptor(name="jira_get_issue", description="", input_schema={})]

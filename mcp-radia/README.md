@@ -221,6 +221,7 @@ for this behavior.
 | `VIOLET_AUTH_MODE`   | `apikey`                             | Pilot API-key mode; OAuth is not implemented |
 | `VIOLET_API_KEY`     | *empty*                              | API key created in Violet under **Settings > API Keys** |
 | `VIOLET_TIMEOUT_SECONDS` | `20`                             | MCP initialization/call timeout |
+| `VIOLET_REQUIRE_USER_API_KEY` | `false` | Require an individual key on every Violet tool request; no shared-key fallback |
 
 For local use:
 
@@ -240,6 +241,17 @@ does not carry each Radia user's independent Violet permissions. Azure deploymen
 the key in Key Vault and inject it into the MCP Container App as a secret. The MCP wrappers expose
 read-only Violet calls; they do not expose Violet's `handleChatMessage` meta-tool or any write
 operation.
+
+For a future user-scoped integration, the **trusted backend** may forward a user's key in the
+`X-Radia-Violet-Api-Key` header. Each such call uses a separate, short-lived Violet session.
+Set `VIOLET_REQUIRE_USER_API_KEY=true` to reject missing keys even when a shared key is configured.
+The Radia backend adapter refuses to send a personal Violet key over HTTP; configure a verified HTTPS
+connection to the private MCP service before enabling this path. Existing deployment templates that
+use an `http://` backend-to-MCP URL must be updated before personal keys can be used.
+This header is trusted only behind the existing private-network and service-token boundary:
+never expose this endpoint or token to Claude, VS Code, or other untrusted clients. Per-user
+Violet account storage, user settings, and the authenticated external MCP gateway are not yet
+implemented. Turning on this flag before a trusted caller supplies keys will make Violet calls fail.
 
 Violet's public MCP documentation recommends OAuth and documents interactive sign-in plus
 workspace selection, but does not publish the custom-client authorization/token/refresh details.

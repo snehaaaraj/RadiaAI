@@ -4,7 +4,7 @@ import json
 import time
 from typing import Annotated, Any, Literal
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
@@ -14,16 +14,29 @@ from mcp_radia.tools._guard import READ_ONLY, guard
 
 logger = get_logger(__name__)
 
+VIOLET_API_KEY_HEADER = "X-Radia-Violet-Api-Key"
+
 
 async def _call(
     client: VioletMCPClient,
+    ctx: Context,
     tool_name: str,
     remote_name: str,
     arguments: dict[str, Any],
 ) -> dict[str, Any]:
     started = time.perf_counter()
     try:
-        result = await guard(tool_name, lambda: client.call_tool(remote_name, arguments))
+        api_key = (ctx.headers or {}).get(VIOLET_API_KEY_HEADER, "").strip()
+        if api_key:
+            result = await guard(
+                tool_name, lambda: client.call_with_api_key(api_key, remote_name, arguments)
+            )
+        elif client.requires_user_api_key:
+            raise ToolError(
+                "No individual Violet API key was provided. Contact your Radia administrator."
+            )
+        else:
+            result = await guard(tool_name, lambda: client.call_tool(remote_name, arguments))
     except ToolError as exc:
         logger.info(
             "violet_tool_call_complete",
@@ -54,8 +67,8 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         ),
         annotations=READ_ONLY,
     )
-    async def violet_get_instructions() -> dict[str, Any]:
-        return await _call(client, "violet_get_instructions", "getInstructions", {})
+    async def violet_get_instructions(ctx: Context) -> dict[str, Any]:
+        return await _call(client, ctx, "violet_get_instructions", "getInstructions", {})
 
     @server.tool(
         name="violet_explore_entities",
@@ -68,6 +81,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_explore_entities(
+        ctx: Context,
         keyword: Annotated[
             str | None, Field(default=None, description="Optional text search.")
         ] = None,
@@ -116,7 +130,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
             }.items()
             if value is not None
         }
-        return await _call(client, "violet_explore_entities", "exploreEntities", arguments)
+        return await _call(client, ctx, "violet_explore_entities", "exploreEntities", arguments)
 
     @server.tool(
         name="violet_get_explore_column_values",
@@ -128,6 +142,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_get_explore_column_values(
+        ctx: Context,
         column: Annotated[str, Field(description="Explore column/property id.", min_length=1)],
         size: Annotated[
             int | None, Field(default=None, ge=1, le=10000, description="Maximum values.")
@@ -135,6 +150,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
     ) -> dict[str, Any]:
         return await _call(
             client,
+            ctx,
             "violet_get_explore_column_values",
             "getExploreColumnValues",
             {"column": column, **({"size": size} if size is not None else {})},
@@ -152,6 +168,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_get_schema_model(
+        ctx: Context,
         application: Annotated[
             str | None, Field(default=None, description="Application name.")
         ] = None,
@@ -176,7 +193,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
             }.items()
             if value is not None
         }
-        result = await _call(client, "violet_get_schema_model", "getSchemaModel", arguments)
+        result = await _call(client, ctx, "violet_get_schema_model", "getSchemaModel", arguments)
         data = result.get("data")
         if not isinstance(data, dict) or not isinstance(data.get(section), list):
             raise ToolError(
@@ -218,6 +235,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_get_relationship_model(
+        ctx: Context,
         suggest_path: Annotated[
             str | None,
             Field(default=None, description="Comma-separated entity types for path suggestions."),
@@ -225,7 +243,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
     ) -> dict[str, Any]:
         arguments = {"suggestPath": suggest_path} if suggest_path is not None else {}
         return await _call(
-            client, "violet_get_relationship_model", "getRelationshipModel", arguments
+            client, ctx, "violet_get_relationship_model", "getRelationshipModel", arguments
         )
 
     @server.tool(
@@ -239,6 +257,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_get_entity_relationships(
+        ctx: Context,
         source_id: Annotated[str, Field(description="Violet entity UUID.", min_length=1)],
         recursive_relationship_types: Annotated[
             str | None,
@@ -259,7 +278,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
             if value is not None
         }
         return await _call(
-            client, "violet_get_entity_relationships", "getEntityRelationships", arguments
+            client, ctx, "violet_get_entity_relationships", "getEntityRelationships", arguments
         )
 
     @server.tool(
@@ -272,13 +291,14 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_get_entities_by_ids(
+        ctx: Context,
         ids: Annotated[
             list[str],
             Field(description="One to 100 Violet entity UUIDs.", min_length=1, max_length=100),
         ],
     ) -> dict[str, Any]:
         return await _call(
-            client, "violet_get_entities_by_ids", "getVioletEntitiesByIds", {"ids": ids}
+            client, ctx, "violet_get_entities_by_ids", "getVioletEntitiesByIds", {"ids": ids}
         )
 
     @server.tool(
@@ -287,8 +307,8 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         description="List programs visible to the authenticated Violet user. Read-only.",
         annotations=READ_ONLY,
     )
-    async def violet_list_programs() -> dict[str, Any]:
-        return await _call(client, "violet_list_programs", "listPrograms", {})
+    async def violet_list_programs(ctx: Context) -> dict[str, Any]:
+        return await _call(client, ctx, "violet_list_programs", "listPrograms", {})
 
     @server.tool(
         name="violet_list_requirements",
@@ -300,6 +320,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_list_requirements(
+        ctx: Context,
         program_id: Annotated[str, Field(description="Violet program UUID.", min_length=1)],
         folder_id: Annotated[
             str | None, Field(default=None, description="Requirement folder UUID.")
@@ -325,7 +346,7 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
             }.items()
             if value is not None
         }
-        return await _call(client, "violet_list_requirements", "listRequirements", arguments)
+        return await _call(client, ctx, "violet_list_requirements", "listRequirements", arguments)
 
     @server.tool(
         name="violet_get_requirement",
@@ -334,10 +355,11 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         annotations=READ_ONLY,
     )
     async def violet_get_requirement(
+        ctx: Context,
         requirement_id: Annotated[str, Field(description="Violet requirement UUID.", min_length=1)],
     ) -> dict[str, Any]:
         return await _call(
-            client, "violet_get_requirement", "getRequirement", {"id": requirement_id}
+            client, ctx, "violet_get_requirement", "getRequirement", {"id": requirement_id}
         )
 
     registered = [

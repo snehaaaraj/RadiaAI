@@ -69,8 +69,11 @@ def build_server(
 
     @asynccontextmanager
     async def lifespan(_: MCPServer) -> AsyncIterator[None]:
-        async with violet.lifespan():
+        if violet.requires_user_api_key:
             yield
+        else:
+            async with violet.lifespan():
+                yield
 
     server = MCPServer(
         name=SERVER_NAME,

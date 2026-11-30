@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+from urllib.parse import urlsplit
 
 import anyio
 
@@ -40,6 +41,7 @@ logger = get_logger(__name__)
 #: Must match that module's header names exactly.
 _JAMA_CLIENT_ID_HEADER = "X-Radia-Jama-Client-Id"
 _JAMA_CLIENT_SECRET_HEADER = "X-Radia-Jama-Client-Secret"  # noqa: S105 (header name, not a secret)
+_VIOLET_API_KEY_HEADER = "X-Radia-Violet-Api-Key"
 
 #: Non-``jama_`` tools that also read Jama and honor the per-user credential headers.
 _JAMA_IDENTITY_TOOLS = frozenset({"list_related_items"})
@@ -139,6 +141,7 @@ class MCPClientAdapter:
         *,
         jama_client_id: str | None = None,
         jama_client_secret: str | None = None,
+        violet_api_key: str | None = None,
     ) -> MCPToolCallResult:
         """Validate and execute one tool call, enforcing the allowlist and schema.
 
@@ -165,6 +168,12 @@ class MCPClientAdapter:
         if reads_jama and jama_client_id and jama_client_secret:
             extra_headers[_JAMA_CLIENT_ID_HEADER] = jama_client_id
             extra_headers[_JAMA_CLIENT_SECRET_HEADER] = jama_client_secret
+        if name.startswith("violet_") and violet_api_key:
+            if urlsplit(self._settings.server_url).scheme.lower() != "https":
+                raise MCPUnavailableError(
+                    "Individual Violet credentials require an HTTPS MCP service URL."
+                )
+            extra_headers[_VIOLET_API_KEY_HEADER] = violet_api_key
 
         transport = self._require_enabled()
         try:

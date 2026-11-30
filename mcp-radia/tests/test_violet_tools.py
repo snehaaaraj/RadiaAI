@@ -1,11 +1,14 @@
 """Violet tools exercised through real in-memory MCP framing."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import anyio
 import pytest
+from starlette.testclient import TestClient
 
+from mcp_radia.auth import require_service_token
 from mcp_radia.config import ServerSettings
 from mcp_radia.connectors.errors import (
     ConnectorAuthError,
@@ -78,6 +81,92 @@ async def test_violet_tool_calls_remote_tool_and_returns_structured_result() -> 
     assert result.is_error is not True
     assert result.structured_content == {"programs": [{"id": "p-1", "name": "Flight"}]}
     assert fake.calls == [("listPrograms", {})]
+
+
+def test_http_violet_calls_are_scoped_to_trusted_user_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[str, str]] = []
+
+    class UserTransport:
+        def __init__(self, key: str) -> None:
+            self.key = key
+
+        async def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            seen.append((self.key, name))
+            if self.key == "invalid-key":
+                raise ConnectorAuthError("Violet rejected the API key.", system="violet")
+            return {"programs": [{"id": {"user-a": "program-a", "user-b": "program-b"}[self.key]}]}
+
+    def scoped_client(_client: VioletMCPClient, key: str) -> VioletMCPClient:
+        return VioletMCPClient(
+            VioletSettings(_env_file=None, api_key=key),
+            transport=UserTransport(key),
+        )
+
+    monkeypatch.setattr(VioletMCPClient, "with_api_key", scoped_client)
+    shared = FakeVioletTransport(result={"programs": [{"id": "shared"}]})
+    violet = VioletMCPClient(
+        VioletSettings(_env_file=None, api_key="shared-key", require_user_api_key=True),
+        transport=shared,
+    )
+    server = build_server(
+        ServerSettings(_env_file=None, service_token="test-token"),
+        jama_client=JamaClient(JamaSettings(_env_file=None, base_url="")),
+        violet_client=violet,
+    )
+    app = require_service_token(
+        server.streamable_http_app(stateless_http=True, streamable_http_path="/mcp"),
+        token="test-token",
+    )
+    headers = {
+        "Authorization": "Bearer test-token",
+        "Accept": "application/json, text/event-stream",
+    }
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "violet_list_programs", "arguments": {}},
+    }
+
+    with TestClient(app, base_url="http://localhost:8081") as client:
+        denied = client.post(
+            "/mcp",
+            json=request,
+            headers={"Accept": headers["Accept"], "X-Radia-Violet-Api-Key": "user-a"},
+        )
+        def call_for(key: str):
+            return client.post(
+                "/mcp", json=request, headers={**headers, "X-Radia-Violet-Api-Key": key}
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            alice, bob = list(pool.map(call_for, ("user-a", "user-b")))
+        invalid = client.post(
+            "/mcp", json=request, headers={**headers, "X-Radia-Violet-Api-Key": "invalid-key"}
+        )
+        missing = client.post("/mcp", json=request, headers=headers)
+        catalogue = client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            headers=headers,
+        )
+
+    assert denied.status_code == 401
+    assert '"program-a"' in alice.text and '"program-b"' not in alice.text
+    assert '"program-b"' in bob.text and '"program-a"' not in bob.text
+    assert "user-a" not in alice.text and "user-b" not in bob.text
+    assert "No individual Violet API key was provided" in missing.text
+    assert "Violet rejected the API key" in invalid.text
+    assert "invalid-key" not in invalid.text
+    assert sorted(seen) == [
+        ("invalid-key", "listPrograms"),
+        ("user-a", "listPrograms"),
+        ("user-b", "listPrograms"),
+    ]
+    assert shared.calls == []
+    assert '"ctx"' not in catalogue.text
 
 
 async def test_violet_explore_tool_maps_arguments_to_remote_schema() -> None:
