@@ -191,6 +191,25 @@ Create **two app registrations** in the company tenant.
 2. *API permissions*: add **Radia AI API → access_as_user** and grant admin
    consent.
 
+### 3. MCP gateway clients
+
+The experimental external MCP gateway ([deployment runbook](azure-deployment.md#14-external-mcp-gateway-for-claude-and-vs-code-experimental))
+uses the same API registration. Entra has no dynamic client registration, so
+[`infra/scripts/Configure-McpGatewayEntra.ps1`](../infra/scripts/Configure-McpGatewayEntra.ps1)
+pre-registers the clients and updates the API:
+
+| Change | Why |
+|--------|-----|
+| API: `requestedAccessTokenVersion = 2` | Entra only accepts an Application ID URI on an unverified domain (the Container Apps default domain) for v2 apps. Tokens then use the `.../v2.0` issuer and the client-ID audience; the backend accepts both forms and keys users on `tid`/`oid`, so existing SPA sessions and Jama/Violet links are unaffected. |
+| API: add the MCP URL (`https://<gateway>/mcp`) as an Application ID URI | Claude sends it as the OAuth `resource`; otherwise Entra fails with AADSTS9010010. |
+| New `Radia AI MCP - Claude` (confidential web client) | Redirect `https://claude.ai/api/mcp/auth_callback`. Its ID and secret go in Claude's custom-connector *Advanced settings*. |
+| New `Radia AI MCP - Desktop clients` (public client) | Redirects `http://127.0.0.1:33418/`, `https://vscode.dev/redirect` (VS Code), `http://localhost/callback`, `http://127.0.0.1/callback` (Claude Code; Entra ignores loopback ports). Used as VS Code's `oauth.clientId` and Claude Code's `--client-id`. |
+| Pre-authorization and tenant-wide consent | Both clients (and optionally VS Code's and Azure CLI's first-party clients) get `access_as_user`, `openid` and `offline_access` without a consent prompt. Azure CLI lets operators fetch a test token for `mcp-radia check-gateway`. |
+| `Radia.User` assignment (`-AssignUserRoleTo`) | The backend rejects gateway tokens without a Radia role. |
+
+The script finds its registrations by tag, so re-running it updates rather than
+duplicates them. Rotate the Claude secret with `-NewClaudeClientSecret` before
+`-SecretValidityDays` (default 180) expires, then update it in Claude.
 ### Environment variables
 
 Backend (`.env` or host environment):

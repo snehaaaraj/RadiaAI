@@ -7,6 +7,9 @@ Two transports are supported from one tool registry:
                          clients launch as a subprocess.
   ``mcp-radia http``   - MCP over Streamable HTTP, for running the server as a
                          deployed network service.
+
+``mcp-radia gateway`` serves the experimental external gateway and
+``mcp-radia check-gateway <url>`` verifies a deployed one.
 """
 
 import argparse
@@ -43,7 +46,41 @@ def build_parser() -> argparse.ArgumentParser:
     gateway.add_argument("--host", default=None, help="Bind address (overrides MCP_RADIA_HOST).")
     gateway.add_argument("--port", type=int, default=None, help="Bind port (overrides MCP_RADIA_PORT).")
 
+    check = subparsers.add_parser(
+        "check-gateway", help="Verify a deployed gateway's OAuth discovery and MCP path."
+    )
+    check.add_argument("url", help="Public MCP URL, e.g. https://<gateway-host>/mcp.")
+    check.add_argument(
+        "--token-env",
+        default="RADIA_GATEWAY_TEST_TOKEN",
+        help="Environment variable holding a delegated user access token (never pass it as an argument).",
+    )
+    check.add_argument("--call", default=None, help="Read-only tool to run end to end, e.g. jama_list_projects.")
+    check.add_argument("--arguments", default="{}", help="JSON object of tool arguments for --call.")
+
     return parser
+
+
+def _check_gateway(args: argparse.Namespace) -> int:
+    import json
+    import os
+
+    import anyio
+
+    from mcp_radia.gateway_check import GatewayChecker
+
+    try:
+        arguments = json.loads(args.arguments)
+        if not isinstance(arguments, dict):
+            raise ValueError("--arguments must be a JSON object")
+        checker = GatewayChecker(args.url, token=os.environ.get(args.token_env) or None)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    anyio.run(checker.run, args.call, arguments)
+    for result in checker.results:
+        print(result)
+    return 1 if checker.failed else 0
 
 
 def _resolve_settings(args: argparse.Namespace) -> ServerSettings:
@@ -65,6 +102,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the server. Returns a process exit code."""
     args = build_parser().parse_args(argv)
     transport: str = args.transport or "stdio"
+    if transport == "check-gateway":
+        return _check_gateway(args)
 
     settings = _resolve_settings(args)
     configure_logging(settings)

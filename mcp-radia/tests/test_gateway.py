@@ -1,6 +1,8 @@
 """MCP SDK integration tests for the delegated-user gateway."""
 
+import base64
 import json
+import time
 
 import anyio
 import httpx2
@@ -9,6 +11,7 @@ from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from mcp_radia.gateway import GatewayBackend, build_gateway_app
+from mcp_radia.gateway_check import GatewayChecker
 
 pytestmark = pytest.mark.unit
 
@@ -23,13 +26,15 @@ GATEWAY_CONFIG = {
 
 
 class FakeBackend:
+    tokens: tuple[str, ...] = ("Bearer alice-token", "Bearer bob-token")
+
     def __init__(self):
         self.calls = []
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         auth = request.headers.get("authorization", "")
         self.calls.append((request.url.path, auth, request.headers.get("x-radia-violet-api-key")))
-        if auth not in ("Bearer alice-token", "Bearer bob-token"):
+        if auth not in self.tokens:
             return httpx2.Response(401)
         if request.url.path.endswith("/authorize"):
             return httpx2.Response(200, json={"data": True})
@@ -274,3 +279,96 @@ async def test_backend_outage_fails_closed():
         assert "alice-token" not in response.text
     finally:
         await backend_http.aclose()
+
+
+ISSUER = GATEWAY_CONFIG["authorization_server"]
+
+
+def _jwt(**claims):
+    def part(value):
+        return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+    return f"{part({'alg': 'none'})}.{part(claims)}.sig"
+
+
+class _Router(httpx2.AsyncBaseTransport):
+    """Send gateway traffic to the in-process app and Entra discovery to a stub."""
+
+    def __init__(self, app, issuer=ISSUER):
+        self.gateway = httpx2.ASGITransport(app=app)
+        self.issuer = issuer
+
+    async def handle_async_request(self, request):
+        if request.url.host == "gateway.test":
+            return await self.gateway.handle_async_request(request)
+        return httpx2.Response(
+            200,
+            json={
+                "issuer": self.issuer,
+                "authorization_endpoint": f"{self.issuer}/authorize",
+                "token_endpoint": f"{self.issuer}/token",
+            },
+        )
+
+
+async def test_check_gateway_passes_end_to_end_with_user_token(fake_backend):
+    app, fake, backend_http = fake_backend
+    token = _jwt(
+        iss=ISSUER,
+        ver="2.0",
+        scp="access_as_user",
+        roles=["Radia.User"],
+        exp=time.time() + 600,
+    )
+    fake.tokens = (f"Bearer {token}",)
+    checker = GatewayChecker(
+        "https://gateway.test/mcp", token=token, transport=_Router(app), check_plain_http=False
+    )
+    try:
+        async with app.router.lifespan_context(app):
+            await checker.run("violet_list_programs", {})
+    finally:
+        await backend_http.aclose()
+    statuses = {result.name: result.status for result in checker.results}
+    assert not checker.failed, checker.results
+    assert statuses["401 challenge"] == "PASS"
+    assert statuses["metadata /.well-known/oauth-protected-resource/mcp"] == "PASS"
+    assert statuses["tools/call violet_list_programs"] == "PASS"
+    assert statuses["pkce metadata"] == "WARN"
+    assert all(token not in str(result) for result in checker.results)
+
+
+async def test_check_gateway_flags_resource_mismatch_and_v1_token(fake_backend):
+    app, _, backend_http = fake_backend
+    v1_token = _jwt(
+        iss="https://sts.windows.net/tenant-id/",
+        ver="1.0",
+        scp="access_as_user",
+        roles=[],
+        exp=time.time() + 600,
+    )
+    checker = GatewayChecker(
+        "https://gateway.test/other", token=v1_token, transport=_Router(app), check_plain_http=False
+    )
+    try:
+        async with app.router.lifespan_context(app):
+            await checker.run()
+    finally:
+        await backend_http.aclose()
+    failures = {result.name: result.detail for result in checker.results if result.status == "FAIL"}
+    assert "expected 'https://gateway.test/other'" in failures["metadata /.well-known/oauth-protected-resource"]
+    assert "v1 token" in failures["token claims"]
+    assert "no Radia.User/Radia.Admin role" in failures["token claims"]
+
+
+async def test_check_gateway_requires_https_redirect():
+    def plain_http(request):
+        if request.url.scheme == "http":
+            return httpx2.Response(200, text="served over http")
+        return httpx2.Response(404)
+
+    checker = GatewayChecker("https://gateway.test/mcp", transport=httpx2.MockTransport(plain_http))
+    await checker.run()
+    assert checker.results[0].name == "https only"
+    assert checker.results[0].status == "FAIL"
+    assert checker.failed

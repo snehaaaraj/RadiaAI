@@ -12,6 +12,9 @@ param logAnalyticsWorkspaceName string
 @description('Globally unique name of the new Azure Container Registry.')
 param containerRegistryName string
 
+@description('Encrypt traffic between the environment\'s ingress and app replicas, so internal HTTPS (frontend -> backend, MCP gateway -> backend, backend -> mcp-radia) is not decrypted to plaintext inside the environment.')
+param enablePeerTrafficEncryption bool = true
+
 resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2026-03-01' = {
   name: logAnalyticsWorkspaceName
   location: location
@@ -36,7 +39,7 @@ resource containerAppsEnvironment 'Microsoft.App/managedEnvironments@2026-07-01'
     }
     peerTrafficConfiguration: {
       encryption: {
-        enabled: false
+        enabled: enablePeerTrafficEncryption
       }
     }
     appLogsConfiguration: {

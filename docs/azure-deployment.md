@@ -455,3 +455,179 @@ are the next step once the manual deployment works.
 - **Cost:** about $50-130/month for the interim setup (mostly compute and logs); the private
   design adds ACR Premium, private endpoints and DNS (about $260/month overall). These are
   estimates; confirm with the Azure Pricing Calculator.
+
+
+## 14. External MCP gateway for Claude and VS Code (experimental)
+
+This publishes Radia's read-only Jama and Violet tools to Claude (claude.ai, Desktop,
+mobile), Claude Code and VS Code. The request path is:
+
+```
+Claude / VS Code --HTTPS + Entra user token--> mcp-radia gateway (public ingress)
+  --HTTPS, same token--> backend /api/v1/mcp-gateway (validates token, role, linked Jama/Violet)
+  --HTTPS + service token + user's Jama credentials--> mcp-radia http (internal) --> Jama / Violet
+```
+
+Entra is the only authorization server; the gateway never issues or stores tokens. Jama
+writes are not exposed (Radia Chat only).
+
+The variables below are the live `Radia_AI` deployment's names; adjust them for another
+environment.
+
+```powershell
+$RG = "Radia_AI"; $ENV_NAME = "radia-ai-container-apps"; $ACR = "radiaaicontainerregistry"
+$LOGIN = "$ACR.azurecr.io"; $TENANT = (az account show --query tenantId -o tsv)
+$API_CLIENT_ID = "<Radia API app registration client ID>"   # backend ENTRA_CLIENT_ID
+$GATEWAY_APP = "radia-ai-mcp-gateway"
+$TAG = "$(git rev-parse --short HEAD)-$(Get-Date -Format yyyyMMddHHmmss)"
+```
+
+### 14a. Images
+
+The gateway runs from the mcp-radia image (`mcp-radia gateway`). The backend needs the
+`/api/v1/mcp-gateway` endpoints, so both images must include the gateway commits.
+
+```powershell
+az acr build -r $ACR -t "radia-mcp:$TAG" -f mcp-radia/Dockerfile mcp-radia
+az acr build -r $ACR -t "radia-backend:$TAG" -f backend/Dockerfile backend
+az containerapp update -g $RG -n radia-ai-mcp --image "$LOGIN/radia-mcp:$TAG"
+```
+
+### 14b. Backend and private MCP service
+
+The backend must already reach mcp-radia over HTTPS (`MCP_SERVER_URL=https://<mcp internal
+FQDN>/mcp`) with `MCP_SERVICE_TOKEN` equal to the MCP app's `MCP_RADIA_SERVICE_TOKEN`
+(sections 8a/8b). Enable the gateway endpoints and keep one warm replica so the gateway's
+per-request authorization does not wait for a cold start (Claude allows about 10 seconds):
+
+```powershell
+az containerapp update -g $RG -n radia-ai-backend --image "$LOGIN/radia-backend:$TAG" `
+  --set-env-vars MCP_GATEWAY_ENABLED=true --min-replicas 1
+```
+
+For Violet through the gateway, also set `MCP_VIOLET_PERSONAL_KEYS_ENABLED=true` with a
+`MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` secret on the backend and
+`VIOLET_REQUIRE_USER_API_KEY=true` on `radia-ai-mcp`.
+
+### 14c. Encrypt traffic between apps
+
+Container Apps terminates TLS at each app's ingress; peer-to-peer encryption also encrypts
+the hop from the environment's ingress to the replicas. New environments get it from
+[aca-core.bicep](../infra/aca-core.bicep) (`enablePeerTrafficEncryption`, default `true`). For an
+existing environment:
+
+```powershell
+az containerapp env update -g $RG -n $ENV_NAME --enable-peer-to-peer-encryption true
+```
+
+The backend and mcp-radia keep internal ingress, so only the gateway is reachable from the
+internet. When the environment moves into a VNet (section 11), the gateway stays the only
+public endpoint.
+
+### 14d. Deploy the gateway app
+
+[mcp-gateway.bicep](../infra/mcp-gateway.bicep) adds only the gateway app to an existing
+environment and leaves every other app untouched. It looks up the backend's internal FQDN
+and derives the public URL, issuer and scope.
+
+```powershell
+$params = @(
+  "containerAppsEnvironmentName=$ENV_NAME", "containerRegistryName=$ACR",
+  "backendAppName=radia-ai-backend", "mcpGatewayAppName=$GATEWAY_APP",
+  "mcpGatewayImage=$LOGIN/radia-mcp:$TAG",
+  "entraTenantId=$TENANT", "entraApiClientId=$API_CLIENT_ID"
+)
+az deployment group what-if -g $RG --template-file infra/mcp-gateway.bicep --parameters $params
+az deployment group create  -g $RG --template-file infra/mcp-gateway.bicep --parameters $params `
+  --query properties.outputs.mcpGatewayUrl.value -o tsv
+```
+
+The output is the MCP URL, `https://<gateway app>.<environment domain>/mcp`. Optional
+parameters: `mcpGatewayAllowedIpRanges` (CIDR allow-list; include Anthropic's
+`160.79.104.0/21` for Claude plus your offices for VS Code/Claude Code),
+`mcpGatewayAllowedOrigins`, `mcpGatewayResourceName` and `mcpGatewayMinReplicas` (default 1).
+A fresh environment can instead use [aca-apps.bicep](../infra/aca-apps.bicep) with
+`enableMcpGateway=true`, which deploys the same module. Do not redeploy `aca-apps.bicep` over
+an environment whose apps were configured by hand: it replaces their settings.
+
+### 14e. Entra registrations, consent and roles
+
+Entra supports neither dynamic client registration nor client metadata documents, so the
+clients are pre-registered. [Configure-McpGatewayEntra.ps1](../infra/scripts/Configure-McpGatewayEntra.ps1)
+is idempotent and supports `-WhatIf`; see [authentication](authentication.md#3-mcp-gateway-clients)
+for what it changes. Run it as an owner of the API app with Cloud Application
+Administrator (and Privileged Role Administrator for the Microsoft Graph consent):
+
+```powershell
+$MCP_URL = "https://$GATEWAY_APP.<environment domain>/mcp"
+./infra/scripts/Configure-McpGatewayEntra.ps1 -ApiClientId $API_CLIENT_ID -McpGatewayUrl $MCP_URL `
+  -NewClaudeClientSecret -PreAuthorizeVSCode -PreAuthorizeAzureCli -WhatIf
+# Review, then run again without -WhatIf. Store the printed Claude secret in your password
+# manager; it is shown once. Add -AssignUserRoleTo <group object ID> to grant Radia.User.
+```
+
+### 14f. Verify with `mcp-radia check-gateway`
+
+From any machine with mcp-radia installed (and an address allowed by the IP allow-list):
+
+```powershell
+mcp-radia check-gateway $MCP_URL     # discovery only, no credentials
+$env:RADIA_GATEWAY_TEST_TOKEN = az account get-access-token --scope "api://$API_CLIENT_ID/access_as_user" --query accessToken -o tsv
+mcp-radia check-gateway $MCP_URL --call jama_list_projects
+Remove-Item Env:RADIA_GATEWAY_TEST_TOKEN
+```
+
+It checks, in Claude's order:
+
+- plain HTTP is refused;
+- both protected-resource metadata documents name this exact URL and answer within 10 seconds;
+- an unauthenticated request gets a `401` challenge;
+- the Entra issuer's discovery document matches.
+
+With the token it then:
+
+- checks the token's issuer (v2), scope and Radia role without printing it;
+- opens a real MCP session and confirms only read-only tools are listed;
+- with `--call`, runs one tool against the real Jama tenant using your linked account.
+
+Link Jama in Radia's Settings first. The token is read from the environment variable only.
+`WARN pkce metadata` is expected: Entra supports PKCE (S256) but does not advertise it.
+
+### 14g. Connect the clients
+
+- **Claude (claude.ai, Desktop, mobile)**: Settings > Connectors > Add custom connector
+  (organization owners add it for the organization). Enter the MCP URL, then under
+  *Advanced settings* the Claude client ID and secret printed in 14e. Sign in with your
+  work account when prompted.
+- **VS Code**: add to `.vscode/mcp.json` (Copilot CLI uses the flat `oauthClientId` field
+  instead):
+
+  ```json
+  { "servers": { "radia": { "type": "http", "url": "<MCP URL>",
+      "oauth": { "clientId": "<Desktop client ID>" } } } }
+  ```
+
+- **Claude Code**: `claude mcp add --transport http radia <MCP URL> --client-id <Desktop client ID>`,
+  then `/mcp` to sign in.
+
+Each user needs the Radia.User role and a linked Jama account (and a Violet key when
+Violet tools are wanted). Tools fail closed with a clear error otherwise.
+
+### 14h. What is and is not verified
+
+Verified locally:
+
+- the templates compile, and `what-if` against `Radia_AI` creates only the gateway app;
+- the Entra script's `-WhatIf` plan against the live tenant;
+- the gateway, backend and checker test suites, and the Docker image;
+- `check-gateway` against the live tenant's Entra discovery.
+
+Only a live run proves these:
+
+- the Entra changes, including whether tenant policy accepts the MCP URL as an Application
+  ID URI on the unverified `azurecontainerapps.io` domain;
+- that Claude and VS Code complete sign-in with Entra;
+- tool calls against the production Jama tenant.
+
+Run 14f and 14g after each deployment. Organizational approval for exposing a public
+endpoint to Anthropic's network is still required.

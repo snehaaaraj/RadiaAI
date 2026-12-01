@@ -30,11 +30,12 @@ implementation. The existing MCP HTTP endpoint must remain private.
   for chat. The service itself registers additional Jira, Confluence and Violet
   tools backed by configured shared credentials. Those tools cannot be exposed
   to employees as individually authorized tools without additional controls.
-- The [combined Container Apps template](infra/aca-apps.bicep) currently
-  configures the backend-to-MCP URL with `http://`. The existing Jama
-  credential passthrough must be moved to a verified encrypted transport before
-  production rollout. The new personal Violet-key forwarding path refuses
-  non-HTTPS URLs; it cannot be enabled on that template as written.
+- The [combined Container Apps template](infra/aca-apps.bicep) configures the
+  backend-to-MCP URL with `https://` through the environment's ingress and
+  provisions the shared service token on both apps. It can optionally deploy
+  the experimental gateway (see below). Its TLS is the Container Apps
+  environment's ingress certificate; it has not been verified in a live
+  deployment.
 - The current [Container Apps template](infra/mcp-radia.bicep) keeps MCP ingress
   internal and defaults to one replica. The HTTP CLI uses stateful sessions;
   the ASGI builder also supports stateless mode. Neither is evidence that a
@@ -86,8 +87,9 @@ and redemption remain Entra's responsibility. The gateway requires an explicit
 HTTPS public origin, Entra issuer, and delegated API scope. Client registrations
 and exact redirect URIs must be created in Entra in advance; this gateway does
 not implement dynamic client registration. The metadata and challenge have
-focused automated tests, but real Claude/VS Code sign-in and Entra registration
-are not verified. Do not expose it for production. It does not expose Jama
+focused automated tests. Entra registration is scripted, but real Claude/VS
+Code sign-in has not been verified against a live deployment. Do not expose it
+for production until that is done. It does not expose Jama
 write or preview tools.
 
 For isolated testing, configure the backend with `MCP_GATEWAY_ENABLED=true`,
@@ -103,8 +105,45 @@ and `RADIA_GATEWAY_REQUIRED_SCOPE` (the API's delegated scope). Optionally set
 Radia backend API and carry its delegated scope and user role. Entra OAuth
 clients and their redirect URIs must be pre-registered; dynamic registration
 is not implemented. The gateway also requires TLS at its ingress; the
-standalone process itself serves HTTP. Do not use the example ACA deployment as
-it currently points the backend to the private MCP service over HTTP.
+standalone process itself serves HTTP.
+
+To deploy it on Azure Container Apps, set `enableMcpGateway=true` on
+[aca-apps.bicep](infra/aca-apps.bicep). The template then adds a separate
+`<mcpAppName>-gateway` app (override with `mcpGatewayAppName`) that runs
+`mcp-radia gateway` from the mcp-radia image behind public HTTPS ingress, and
+sets `MCP_GATEWAY_ENABLED=true` on the backend. It derives every required
+`RADIA_GATEWAY_*` setting: the backend's internal HTTPS URL, the gateway's
+default-domain host as the only allowed host and public origin, the issuer
+`https://login.microsoftonline.com/<entraTenantId>/v2.0`, and the scope
+`api://<entraApiClientId>/access_as_user` (override with
+`mcpGatewayRequiredScope`). Optional parameters are
+`mcpGatewayAllowedOrigins`, `mcpGatewayResourceName` and
+`mcpGatewayAllowedIpRanges` (a CIDR allow-list; remote clients such as Claude
+connect from the vendor's network). The gateway app receives no service token
+or connector secret. The template always requires `mcpServiceToken`,
+`entraTenantId` and `entraApiClientId`; supply the backend's remaining
+settings (Azure OpenAI, Search, Blob, Jama encryption key and, for Violet
+through the gateway, `MCP_VIOLET_PERSONAL_KEYS_ENABLED` and its encryption
+key) with `backendAdditionalEnv` and the secure `backendSecretEnv`, and set
+`violetRequireUserApiKey=true`. The `mcpGatewayUrl` output is the URL to
+configure in MCP clients. Custom domains are not provisioned.
+
+For an existing environment, [mcp-gateway.bicep](infra/mcp-gateway.bicep)
+deploys only the gateway app (the same module `aca-apps.bicep` uses), so
+hand-configured apps are not overwritten. A live `what-if` against the
+`Radia_AI` resource group showed only the gateway app being created.
+[Configure-McpGatewayEntra.ps1](infra/scripts/Configure-McpGatewayEntra.ps1)
+switches the API registration to v2 tokens and adds the MCP URL as an
+Application ID URI, which Claude sends as the OAuth `resource`. It also
+pre-registers a Claude web client and a VS Code/Claude Code public client,
+grants consent and assigns `Radia.User`; it has only been run with `-WhatIf`.
+`mcp-radia check-gateway <url>` verifies a deployment the way Claude
+discovers it and, with a user token, runs a real tool call through every hop.
+The full rollout is section 14 of
+[the Azure deployment guide](docs/azure-deployment.md#14-external-mcp-gateway-for-claude-and-vs-code-experimental).
+Peer-to-peer encryption is now enabled by default in
+[aca-core.bicep](infra/aca-core.bicep); the live environment still has it
+disabled until the runbook's command is run.
 
 To enable personal Violet links, set `MCP_VIOLET_PERSONAL_KEYS_ENABLED=true`
 and supply `MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` as a secret on every backend
@@ -113,9 +152,11 @@ all decrypt); `MCP_VIOLET_CREDENTIAL_CONTAINER_NAME` defaults to
 `radia-user-secrets`. Encrypted records bind the key to the tenant-qualified
 user. Removing an old encryption key before re-linking makes those records
 unusable. Set `VIOLET_REQUIRE_USER_API_KEY=true` on the private MCP service as
-well, and ensure the backend reaches it over verified HTTPS. The present ACA
-template uses HTTP and is not ready for personal-key deployment. Neither
-Key Vault envelope encryption nor a production rollout is implemented.
+well, and ensure the backend reaches it over verified HTTPS. On
+[aca-apps.bicep](infra/aca-apps.bicep), set `violetRequireUserApiKey=true`
+and pass the backend settings through `backendAdditionalEnv` /
+`backendSecretEnv`. Neither Key Vault envelope encryption nor a production
+rollout is implemented.
 
 ### Future scope: Jama writes through the external gateway
 

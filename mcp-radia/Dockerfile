@@ -4,6 +4,11 @@
 # terminates TLS and never authenticates browser traffic. It is reachable only
 # from the RadiaAI backend, over the Container Apps environment's private
 # network, and only when MCP_RADIA_SERVICE_TOKEN is presented on every request.
+#
+# The same image also runs the experimental read-only gateway when started as
+# `mcp-radia gateway` (see infra/aca-apps.bicep). That mode holds no service
+# token or connector secret, relies on platform TLS ingress, and relays each
+# caller's Entra user token to the backend for authorization.
 
 FROM python:3.12-slim AS base
 

@@ -357,23 +357,36 @@ resolves only the signed-in user's linked credentials; the private service
 token and caller-supplied identity headers are not forwarded from the client.
 
 OAuth clients and their redirect URIs must be pre-registered in the Entra
-tenant; dynamic client registration is not provided. For Claude, use its
-“Use your own OAuth client” option, if available for your organization, and
-register `https://claude.ai/api/mcp/auth_callback` for that client. Anthropic's
-developer documentation currently describes custom OAuth client connections
-as access-controlled; if the option is unavailable, this gateway's
-pre-registration-only flow is not yet a supported Claude setup. For VS Code
-Copilot, configure the HTTP MCP server with its pre-registered `oauthClientId`
-and use the client's authentication prompt. Register the exact redirect URI(s)
-documented by each client in Entra; do not guess or reuse a callback from
-another client.
+tenant; dynamic client registration is not provided.
+[`infra/scripts/Configure-McpGatewayEntra.ps1`](../infra/scripts/Configure-McpGatewayEntra.ps1)
+creates them (see [authentication](../docs/authentication.md#3-mcp-gateway-clients)).
+For Claude, add a custom connector with the MCP URL. Under *Advanced settings*,
+enter the Claude client's ID and secret; its redirect is
+`https://claude.ai/api/mcp/auth_callback`. Anthropic's developer documentation
+describes custom OAuth client connections as access-controlled, so confirm the
+option is available to your organization. For VS Code, set `"oauth":
+{"clientId": "<Desktop client ID>"}` on the HTTP server in `mcp.json` (Copilot
+CLI uses the flat `oauthClientId`). For Claude Code, use
+`claude mcp add --transport http --client-id <Desktop client ID> radia <url>`.
+
+Verify a deployment with `mcp-radia check-gateway https://<gateway-host>/mcp`.
+It checks HTTPS-only access, both metadata documents (exact `resource`, within
+Claude's 10-second limit), the 401 challenge and the Entra discovery document.
+If `RADIA_GATEWAY_TEST_TOKEN` (or `--token-env`) holds a user token, it also
+checks its v2 issuer, scope and role without printing it, and opens a real MCP
+session that must list only read-only tools. `--call jama_list_projects` then
+runs one tool end to end against the real tenant. It exits non-zero on any FAIL.
 
 This remains an experimental gateway, not a production-verified connector.
-Real Claude and VS Code OAuth interoperability, Entra tenant/app registration,
-and TLS ingress have not been tested or provisioned. Do not expose it publicly
-until those controls and the private service's encrypted network path have
-been reviewed. Jama writes through the gateway are future scope; use Radia
-Chat's in-app confirmation to write to Jama.
+[`infra/mcp-gateway.bicep`](../infra/mcp-gateway.bicep) deploys it to an
+existing Container Apps environment, and
+[`infra/aca-apps.bicep`](../infra/aca-apps.bicep) can deploy it with
+`enableMcpGateway=true`. Both put it behind public TLS ingress; see the
+[deployment runbook](../docs/azure-deployment.md#14-external-mcp-gateway-for-claude-and-vs-code-experimental).
+Real Claude and VS Code OAuth sign-in and production Jama calls are only proven
+by running that runbook against a live deployment. Do not expose it publicly
+until then. Jama writes through the gateway are future scope; use Radia Chat's
+in-app confirmation to write to Jama.
 See [the centralized MCP assessment](../CENTRALIZED_MCP_ARCHITECTURE.md), the
 [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization),
 [Claude connector authentication guide](https://claude.com/docs/connectors/building/authentication),
@@ -429,8 +442,10 @@ this directory. Run the commands above locally before committing.
 mcp-radia/
 ├── mcp_radia/
 │   ├── auth.py              # bearer service-token check for the HTTP transport
-│   ├── cli.py              # argparse entrypoint; stdio + http subcommands
+│   ├── cli.py              # argparse entrypoint; stdio, http, gateway, check-gateway
 │   ├── config.py           # pydantic-settings, MCP_RADIA_* prefix
+│   ├── gateway.py          # experimental external gateway (Entra-protected, read-only)
+│   ├── gateway_check.py    # `check-gateway`: post-deployment discovery + end-to-end check
 │   ├── logging.py          # structlog -> stderr
 │   ├── server.py           # build_server(): constructs the MCPServer
 │   ├── connectors/         # one module per external system
