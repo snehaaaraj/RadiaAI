@@ -372,7 +372,8 @@ This remains an experimental gateway, not a production-verified connector.
 Real Claude and VS Code OAuth interoperability, Entra tenant/app registration,
 and TLS ingress have not been tested or provisioned. Do not expose it publicly
 until those controls and the private service's encrypted network path have
-been reviewed. Jama writes remain unavailable.
+been reviewed. Jama writes through the gateway are future scope; use Radia
+Chat's in-app confirmation to write to Jama.
 See [the centralized MCP assessment](../CENTRALIZED_MCP_ARCHITECTURE.md), the
 [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization),
 [Claude connector authentication guide](https://claude.com/docs/connectors/building/authentication),

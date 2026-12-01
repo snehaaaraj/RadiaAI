@@ -117,13 +117,34 @@ well, and ensure the backend reaches it over verified HTTPS. The present ACA
 template uses HTTP and is not ready for personal-key deployment. Neither
 Key Vault envelope encryption nor a production rollout is implemented.
 
-The user requires an explicit Yes click showing the exact before and after
-values inside Claude or VS Code. The current Jama preview binds a token to the
-Jama account and snapshot, but the model can supply `confirmed=true`; it is not
-proof that a user clicked Yes. Client approval settings may suppress prompts,
-and the confirmation call currently carries a token rather than a readable
-preview. Do not expose external writes until a suitable client interaction is
-implemented and tested in both clients; fail closed where it is unsupported.
+### Future scope: Jama writes through the external gateway
+
+Writing to Jama from Claude or VS Code is deferred to future scope. The
+external gateway stays read-only and does not expose
+`jama_prepare_field_update` or `jama_confirm_field_update`. Jama writes remain
+available only through Radia Chat, where the user confirms the preview in
+Radia's own UI (`POST /api/v1/chat/jama-write`).
+
+Requirements and findings to carry into that future work:
+
+- The user requires an explicit Yes click showing the exact before and after
+  values inside Claude or VS Code.
+- The current Jama preview binds a signed token to the Jama account, item
+  snapshot and expiry, but the model can supply `confirmed=true`; that is not
+  proof that a user clicked Yes. Client approval settings may also suppress
+  prompts.
+- MCP elicitation cannot be treated as proof of a human click: the SDK
+  documents that an agent client may answer automatically.
+- In a local SDK probe, elicitation failed on the gateway's stateless
+  transport ("no back-channel for server-initiated requests"), and a stateful
+  probe did not complete within five seconds. Neither was tested with real
+  Claude or VS Code clients.
+- A likely approach is a trusted approval surface (for example, a Radia web
+  page) bound to the exact signed preview, issuing a one-time approval that the
+  gateway relays to the backend. It must fail closed where unsupported and be
+  tested end-to-end in both clients before any external write is enabled.
+
+### Client compatibility and scaling
 
 Claude remote connectors connect from Anthropic infrastructure, so the public
 HTTPS endpoint and enterprise data-sharing policy need IT approval. VS Code
@@ -164,8 +185,8 @@ federation for CI/CD where available, and a tested revision rollback strategy.
    and execution authorization, reusing existing backend identity and Jama
    services. Preserve the private service interface and local development.
 3. Implement safe replica/session behavior and secure key management; test
-   isolation, transport, restart and concurrent calls. Implement and test a
-   Yes/No preview interaction in both clients before enabling external writes.
+   isolation, transport, restart and concurrent calls. External Jama writes
+   are future scope (see above); the gateway remains read-only.
 4. Configure Azure deployment, health, monitoring and least-privilege identities;
    add CI/CD and rollback verification without embedding secrets.
 5. Document administrator and user onboarding, tool development and refresh
