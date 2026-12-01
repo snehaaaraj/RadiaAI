@@ -13,6 +13,9 @@ export const requirementReviewStyles = {
       },
     },
   } satisfies SxProps<Theme>,
+  previousResult: {
+    opacity: 0.6,
+  } satisfies SxProps<Theme>,
   sectionPaper: {
     p: 2.5,
   } satisfies SxProps<Theme>,

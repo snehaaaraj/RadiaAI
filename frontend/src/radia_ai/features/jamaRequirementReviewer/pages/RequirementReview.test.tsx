@@ -1,16 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JamaRequirement } from '@/types/api';
+import type { JamaRequirement, RequirementReviewResponse } from '@/types/api';
 import { normalizeRequirementText } from '@/radia_ai/features/jamaRequirementReviewer/utils/requirementNormalization';
 import {
   resetJamaPickerMemory,
   setJamaPickerMemory,
 } from '@/radia_ai/features/jamaRequirementReviewer/jamaPickerMemory';
+import { REQUIREMENT_REVIEW_RESULT_KEY } from '@/radia_ai/features/jamaRequirementReviewer/persistedReviewKeys';
 import RequirementReview from './RequirementReview';
 
 const jama = vi.hoisted(() => ({
   search: vi.fn(),
   requirement: vi.fn(),
+  linkRequired: false,
 }));
 
 const reviewMutation = vi.hoisted(() => ({
@@ -21,8 +23,8 @@ const reviewMutation = vi.hoisted(() => ({
 }));
 
 vi.mock('@/radia_ai/features/jamaRequirementReviewer/hooks/useJama', () => ({
-  JAMA_LINK_REQUIRED_CODES: new Set(),
-  jamaErrorCode: () => undefined,
+  JAMA_LINK_REQUIRED_CODES: new Set(['JAMA_ACCOUNT_NOT_LINKED']),
+  jamaErrorCode: () => (jama.linkRequired ? 'JAMA_ACCOUNT_NOT_LINKED' : undefined),
   useJamaProjects: () => ({ data: { projects: [{ id: 7, name: 'Aircraft' }] } }),
   useJamaRequirementSearch: jama.search,
   useJamaRequirement: jama.requirement,
@@ -40,7 +42,9 @@ vi.mock('@/radia_ai/features/jamaRequirementReviewer/hooks/useReviewHistory', ()
 
 vi.mock('@/hooks/useNavigationGuard', () => ({ useNavigationGuard: vi.fn() }));
 vi.mock('@/radia_ai/features/jamaRequirementReviewer/components/FileUploadZone', () => ({
-  FileUploadZone: () => <div>File upload</div>,
+  FileUploadZone: ({ disabled }: { disabled?: boolean }) => (
+    <div data-testid="file-upload" data-disabled={String(Boolean(disabled))}>File upload</div>
+  ),
 }));
 vi.mock('@/hooks/useReviewCompleteSound', () => ({ useReviewCompleteSound: () => vi.fn() }));
 vi.mock('@/context/useNavigationGuardContext', () => ({
@@ -69,6 +73,40 @@ const pickedInMemory = {
   selectedRequirement: requirement,
 };
 
+const completedReview: RequirementReviewResponse = {
+  review_id: 'rev-1',
+  overall: 'Acceptable',
+  completion: { status: 'complete', reason: null, message: '' },
+  category_results: [],
+  findings: [],
+  determinism: {
+    reviewer_bundle_version: '1',
+    prompt_versions: {},
+    standards_versions: {},
+    config_hash: '',
+    config_snapshot: { temperature: 0, max_tokens: 0, retrieval_top_k: 0 },
+  },
+};
+
+const savedForm = {
+  requirementId: 'REQ-42',
+  requirementLevel: 'Aircraft',
+  text: 'The aircraft shall report its status.',
+  inputMode: 'paste',
+  uploadedFilename: '',
+};
+
+function saveForm(form: object) {
+  localStorage.setItem('requirement-review-form-state', JSON.stringify({ ...savedForm, ...form }));
+}
+
+function expectSharedControlsLocked() {
+  for (const name of ['Type / Paste', 'Upload file', 'From Jama', 'Clear Review']) {
+    expect(screen.getByRole('button', { name })).toBeDisabled();
+  }
+  expect(screen.getByRole('combobox', { name: 'Requirement Level' })).toHaveAttribute('aria-disabled', 'true');
+}
+
 describe('Individual Requirement Review - retained Jama input', () => {
   beforeEach(() => {
     reviewMutation.isPending = false;
@@ -77,6 +115,7 @@ describe('Individual Requirement Review - retained Jama input', () => {
     localStorage.clear();
     sessionStorage.clear();
     resetJamaPickerMemory();
+    jama.linkRequired = false;
     jama.search.mockReset();
     jama.requirement.mockReset();
     jama.search.mockReturnValue({ data: { results: [requirement] } });
@@ -112,6 +151,82 @@ describe('Individual Requirement Review - retained Jama input', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Individual requirement review workspace' }))
       .toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('locks the typed requirement form while the AI review is pending', () => {
+    saveForm({ inputMode: 'paste' });
+    const page = render(<RequirementReview />);
+    expect(screen.getByRole('textbox', { name: 'Requirement ID' })).toBeEnabled();
+    expect(screen.getByPlaceholderText('The subsystem shall ...')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Clear Review' })).toBeEnabled();
+
+    reviewMutation.isPending = true;
+    page.rerender(<RequirementReview />);
+    expectSharedControlsLocked();
+    expect(screen.getByRole('textbox', { name: 'Requirement ID' })).toBeDisabled();
+    expect(screen.getByPlaceholderText('The subsystem shall ...')).toBeDisabled();
+
+    reviewMutation.isPending = false;
+    page.rerender(<RequirementReview />);
+    expect(screen.getByRole('button', { name: 'From Jama' })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: 'Requirement ID' })).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: 'Requirement Level' })).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('locks the uploaded requirement form while the AI review is pending', () => {
+    saveForm({ inputMode: 'upload', uploadedFilename: 'spec.txt' });
+    const page = render(<RequirementReview />);
+    expect(screen.getByTestId('file-upload')).toHaveAttribute('data-disabled', 'false');
+    expect(screen.getByLabelText('Extracted text (sent to AI)')).toBeEnabled();
+
+    reviewMutation.isPending = true;
+    page.rerender(<RequirementReview />);
+    expectSharedControlsLocked();
+    expect(screen.getByRole('textbox', { name: 'Requirement ID' })).toBeDisabled();
+    expect(screen.getByTestId('file-upload')).toHaveAttribute('data-disabled', 'true');
+    expect(screen.getByLabelText('Extracted text (sent to AI)')).toBeDisabled();
+  });
+
+  it('locks the Jama requirement form but keeps the open-in-Jama link usable while the AI review is pending', () => {
+    saveForm({
+      inputMode: 'jama',
+      jamaSource: { itemId: 42, documentKey: 'REQ-42', modifiedDate: null, webUrl: requirement.web_url },
+    });
+    setJamaPickerMemory(pickedInMemory);
+    const page = render(<RequirementReview />);
+    expect(screen.getByRole('link', { name: 'open in Jama' })).toHaveAttribute('href', requirement.web_url);
+    expect(screen.getByLabelText('Requirement text from Jama (sent to AI)')).toBeEnabled();
+
+    reviewMutation.isPending = true;
+    page.rerender(<RequirementReview />);
+    expectSharedControlsLocked();
+    expect(screen.getByRole('combobox', { name: 'Jama project' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('combobox', { name: 'Requirement ID' })).toBeDisabled();
+    expect(screen.getByLabelText('Requirement text from Jama (sent to AI)')).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'open in Jama' })).toHaveAttribute('href', requirement.web_url);
+  });
+
+  it('keeps the Link Jama shortcut usable while the AI review is pending', () => {
+    jama.linkRequired = true;
+    saveForm({ inputMode: 'jama' });
+    reviewMutation.isPending = true;
+    render(<RequirementReview />);
+    expect(screen.getByRole('button', { name: 'Link Jama' })).toBeEnabled();
+  });
+
+  it('makes the previous result unclickable while a new AI review runs', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    localStorage.setItem(REQUIREMENT_REVIEW_RESULT_KEY, JSON.stringify(completedReview));
+    const page = render(<RequirementReview />);
+    expect(screen.getByRole('button', { name: 'Export PDF' }).closest('[inert]')).toBeNull();
+
+    reviewMutation.isPending = true;
+    page.rerender(<RequirementReview />);
+    expect(screen.getByRole('button', { name: 'Export PDF' }).closest('[inert]')).not.toBeNull();
+
+    reviewMutation.isPending = false;
+    page.rerender(<RequirementReview />);
+    expect(screen.getByRole('button', { name: 'Export PDF' }).closest('[inert]')).toBeNull();
   });
 
   it('retains a pasted search name across input-tab switches, blur, and page remounts', async () => {

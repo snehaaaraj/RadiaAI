@@ -305,6 +305,9 @@ export default function RequirementReview() {
     });
   };
 
+  // React 18's typings have no `inert`; an empty string renders the attribute.
+  const lockPreviousResult = isPending ? { inert: '' } : undefined;
+
   const requirementLevelField = (
     <TextField
       select
@@ -312,6 +315,7 @@ export default function RequirementReview() {
       fullWidth
       label="Requirement Level"
       value={requirementLevel}
+      disabled={isPending}
       onChange={(event) => {
         const nextValue = normalizeRequirementLevel(event.target.value);
         setRequirementLevel(nextValue);
@@ -350,6 +354,7 @@ export default function RequirementReview() {
               size="small"
               value={inputMode}
               exclusive
+              disabled={isPending}
               aria-label="Requirement source"
               onChange={(_, value: InputMode | null) => {
                 if (value) {
@@ -366,7 +371,7 @@ export default function RequirementReview() {
               <ToggleButton value="upload">Upload file</ToggleButton>
               <ToggleButton value="jama">From Jama</ToggleButton>
             </ToggleButtonGroup>
-            <Button variant="outlined" color="inherit" onClick={handleClearAll}>
+            <Button variant="outlined" color="inherit" disabled={isPending} onClick={handleClearAll}>
               Clear Review
             </Button>
           </Box>
@@ -390,6 +395,7 @@ export default function RequirementReview() {
                     fullWidth
                     label="Requirement ID"
                     value={requirementId}
+                    disabled={isPending}
                     onChange={(event) => {
                       const nextValue = event.target.value;
                       setRequirementId(nextValue);
@@ -411,6 +417,7 @@ export default function RequirementReview() {
                     multiline
                     minRows={5}
                     value={text}
+                    disabled={isPending}
                     onChange={(event) => handleTextChange(event.target.value)}
                     placeholder="The subsystem shall ..."
                   />
@@ -421,6 +428,7 @@ export default function RequirementReview() {
                     onFileContent={handleFileContent}
                     filename={uploadedFilename}
                     onClear={handleClearFile}
+                    disabled={isPending}
                   />
                 )}
               </Box>
@@ -434,6 +442,7 @@ export default function RequirementReview() {
               minRows={4}
               maxRows={12}
               value={text}
+              disabled={isPending}
               InputProps={{ readOnly: true }}
               label="Extracted text (sent to AI)"
               size="small"
@@ -448,6 +457,7 @@ export default function RequirementReview() {
               minRows={4}
               maxRows={12}
               value={text}
+              disabled={isPending}
               onChange={(event) => handleTextChange(event.target.value)}
               label="Requirement text from Jama (sent to AI)"
               size="small"
@@ -491,7 +501,12 @@ export default function RequirementReview() {
       )}
 
       {activeResult && !reviewFailed && (
-        <Stack spacing={2} ref={resultRef}>
+        <Stack
+          spacing={2}
+          ref={resultRef}
+          sx={isPending ? requirementReviewStyles.previousResult : undefined}
+          {...lockPreviousResult}
+        >
           <Box display="flex" justifyContent="flex-end">
             <Button variant="outlined" startIcon={<FileDownloadIcon />} onClick={handleExportPdf}>
               Export PDF

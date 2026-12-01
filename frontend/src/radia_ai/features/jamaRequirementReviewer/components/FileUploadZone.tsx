@@ -21,6 +21,8 @@ interface FileUploadZoneProps {
   /** Filename currently loaded - pass to show the "loaded" state */
   filename?: string;
   onClear?: () => void;
+  /** Blocks browsing, dropping and removing the file, e.g. while a review is running. */
+  disabled?: boolean;
 }
 
 
@@ -48,7 +50,7 @@ async function extractPdfText(arrayBuffer: ArrayBuffer) {
   return cleanExtractedText(fullText);
 }
 
-export function FileUploadZone({ accept, label, onFileContent, filename, onClear }: FileUploadZoneProps) {
+export function FileUploadZone({ accept, label, onFileContent, filename, onClear, disabled = false }: FileUploadZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [readError, setReadError] = useState('');
@@ -78,12 +80,14 @@ export function FileUploadZone({ accept, label, onFileContent, filename, onClear
 
   const handleDrop = useCallback(
     (event: React.DragEvent<HTMLDivElement>) => {
+      // Always swallow the drop so a locked zone doesn't make the browser open the file.
       event.preventDefault();
       setIsDragOver(false);
+      if (disabled) return;
       const file = event.dataTransfer.files[0];
       if (file) readFile(file);
     },
-    [readFile]
+    [readFile, disabled]
   );
 
   const handleFileChange = useCallback(
@@ -118,6 +122,7 @@ export function FileUploadZone({ accept, label, onFileContent, filename, onClear
         <IconButton
           size="small"
           aria-label="remove file"
+          disabled={disabled}
           onClick={() => {
             setReadError('');
             onClear?.();
@@ -133,17 +138,20 @@ export function FileUploadZone({ accept, label, onFileContent, filename, onClear
     <Box>
       <Box
         role="button"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
         aria-label={label}
+        aria-disabled={disabled}
         onDragOver={(event) => {
           event.preventDefault();
-          setIsDragOver(true);
+          if (!disabled) setIsDragOver(true);
         }}
         onDragLeave={() => setIsDragOver(false)}
         onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => {
+          if (!disabled) inputRef.current?.click();
+        }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') inputRef.current?.click();
+          if (!disabled && (event.key === 'Enter' || event.key === ' ')) inputRef.current?.click();
         }}
         sx={{
           display: 'flex',
@@ -156,10 +164,13 @@ export function FileUploadZone({ accept, label, onFileContent, filename, onClear
           borderColor: isDragOver ? 'primary.main' : 'divider',
           borderRadius: 1,
           bgcolor: isDragOver ? 'primary.50' : 'background.default',
-          cursor: 'pointer',
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          opacity: disabled ? 0.6 : 1,
           transition: 'border-color 0.15s, background-color 0.15s',
-          '&:hover': { borderColor: 'primary.light', bgcolor: 'action.hover' },
-          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+          ...(!disabled && {
+            '&:hover': { borderColor: 'primary.light', bgcolor: 'action.hover' },
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+          }),
         }}
       >
         <UploadFileOutlinedIcon color="action" />
