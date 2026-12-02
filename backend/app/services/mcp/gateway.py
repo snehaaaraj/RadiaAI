@@ -99,10 +99,11 @@ class GatewayPolicy:
             if credentials is None:
                 raise GatewayToolError("Link your Jama account in Radia Settings first.")
             jama_id, jama_secret = credentials.client_id, credentials.client_secret
-        else:
+        elif self._violet.personal_keys_enabled:
             violet_key = await to_thread.run_sync(lambda: self._violet.credentials_for(user))
             if not violet_key:
                 raise GatewayToolError("Link your personal Violet key in Radia Settings first.")
+        # Otherwise no key is forwarded and mcp-radia uses its shared VIOLET_API_KEY.
 
         try:
             result = await self._client.call_tool(

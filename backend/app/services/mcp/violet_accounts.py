@@ -109,6 +109,10 @@ class VioletAccountService:
         self._mcp_client = mcp_client
         self._enabled = enabled
 
+    @property
+    def personal_keys_enabled(self) -> bool:
+        return self._enabled
+
     def _require_repository(self, user: AuthenticatedUser) -> VioletCredentialRepository:
         if user.is_app:
             raise ValidationError("A signed-in user is required to manage a Violet account.")

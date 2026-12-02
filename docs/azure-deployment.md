@@ -464,7 +464,7 @@ mobile), Claude Code and VS Code. The request path is:
 
 ```
 Claude / VS Code --HTTPS + Entra user token--> mcp-radia gateway (public ingress)
-  --HTTPS, same token--> backend /api/v1/mcp-gateway (validates token, role, linked Jama/Violet)
+  --HTTPS, same token--> backend /api/v1/mcp-gateway (validates token, role, linked Jama, Violet key mode)
   --HTTPS + service token + user's Jama credentials--> mcp-radia http (internal) --> Jama / Violet
 ```
 
@@ -505,9 +505,16 @@ az containerapp update -g $RG -n radia-ai-backend --image "$LOGIN/radia-backend:
   --set-env-vars MCP_GATEWAY_ENABLED=true --min-replicas 1
 ```
 
-For Violet through the gateway, also set `MCP_VIOLET_PERSONAL_KEYS_ENABLED=true` with a
-`MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` secret on the backend and
-`VIOLET_REQUIRE_USER_API_KEY=true` on `radia-ai-mcp`.
+Violet through the gateway follows the backend's `MCP_VIOLET_PERSONAL_KEYS_ENABLED`:
+
+- `false` (default, shared key): set `VIOLET_API_KEY` on `radia-ai-mcp` and leave
+  `VIOLET_REQUIRE_USER_API_KEY` unset. Every gateway user reads Violet as the key's owner,
+  and Violet audits every call as that owner.
+- `true` (personal keys): also set a `MCP_VIOLET_CREDENTIAL_ENCRYPTION_KEY` secret on the
+  backend and `VIOLET_REQUIRE_USER_API_KEY=true` on `radia-ai-mcp`. Each user links a key in
+  Radia Settings.
+
+Either way, the backend's `MCP_ALLOWED_TOOLS` must include the `violet_*` tools.
 
 ### 14c. Encrypt traffic between apps
 

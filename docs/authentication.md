@@ -93,7 +93,8 @@ the container must use the same keys. An undecryptable link must be replaced.
 The backend sends personal keys only over HTTPS, and rejects Violet tool calls
 without a key while personal mode is enabled. Set
 `VIOLET_REQUIRE_USER_API_KEY=true` on the private MCP server too. The default
-shared-key pilot is unchanged when personal mode is disabled. The current ACA
+shared-key pilot is unchanged when personal mode is disabled; the external MCP
+gateway (Claude, VS Code) then also uses the shared key for every user. The current ACA
 template uses HTTP and must not be used for this mode without encrypted
 transport. This does not yet enable Claude or VS Code account linking.
 

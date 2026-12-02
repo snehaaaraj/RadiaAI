@@ -82,7 +82,8 @@ def gateway_client(secured_app, entra_tokens):
         )
     )
     secured_app.dependency_overrides[get_violet_account_service] = lambda: SimpleNamespace(
-        credentials_for=lambda user: None if user.user_id == "unlinked" else f"{user.user_id}-key"
+        personal_keys_enabled=True,
+        credentials_for=lambda user: None if user.user_id == "unlinked" else f"{user.user_id}-key",
     )
     yield TestClient(secured_app), transport, settings
     for dependency in (get_mcp_client, get_jama_account_service, get_violet_account_service):
@@ -191,6 +192,23 @@ def test_missing_links_never_fall_back_to_shared_accounts(gateway_client, entra_
         assert response.json()["data"]["isError"]
         assert "Settings" in response.text
     assert not transport.calls
+
+
+def test_violet_uses_the_shared_key_when_personal_keys_are_disabled(gateway_client, entra_tokens):
+    client, transport, _ = gateway_client
+    client.app.dependency_overrides[get_violet_account_service] = lambda: SimpleNamespace(
+        personal_keys_enabled=False, credentials_for=lambda user: None
+    )
+    headers = {**entra_tokens.headers(oid="unlinked"), "X-Radia-Violet-Api-Key": "forged-key"}
+    violet = client.post(
+        "/api/v1/mcp-gateway/tools/call", headers=headers, json={"name": "violet_list_programs"}
+    )
+    jama = client.post(
+        "/api/v1/mcp-gateway/tools/call", headers=headers, json={"name": "jama_get_item"}
+    )
+    assert not violet.json()["data"]["isError"]
+    assert jama.json()["data"]["isError"] and "Settings" in jama.text
+    assert transport.calls == [("violet_list_programs", {}, {})]
 
 
 def test_upstream_cannot_echo_stored_jama_credentials(gateway_client, entra_tokens):
