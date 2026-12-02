@@ -67,6 +67,10 @@ class MCPToolCallResult:
     structured_content: dict[str, Any] | None = None
 
 
+class _MCPSessionExpiredError(MCPUnavailableError):
+    """The server no longer recognises the session id this client sent (HTTP 404)."""
+
+
 def _parse_sse_frames(body: str) -> list[dict[str, Any]]:
     """Parse a Streamable HTTP SSE body into its JSON-RPC ``data:`` payloads."""
     messages: list[dict[str, Any]] = []
@@ -155,6 +159,7 @@ class MCPTransport:
         if not is_notification:
             payload["id"] = self._next_request_id()
 
+        sent_session_id = self._session_id
         try:
             response = await self._client.post(
                 self._server_url,
@@ -170,6 +175,12 @@ class MCPTransport:
             raise MCPUnavailableError("The MCP server rejected the service token.")
         if response.status_code == 404 and method == "initialize":
             raise MCPUnavailableError("The MCP server endpoint was not found.")
+        if response.status_code == 404 and sent_session_id:
+            # Per the Streamable HTTP spec, a 404 for a request carrying a session id
+            # means the session was terminated (idle timeout or server restart) and
+            # the client must start a new one.
+            self._reset_session()
+            raise _MCPSessionExpiredError("The MCP session expired.")
         if is_notification:
             return None
         if response.status_code >= 400:
@@ -249,9 +260,32 @@ class MCPTransport:
             stateless=self._session_id is None,
         )
 
-    async def list_tools(self) -> list[MCPToolDescriptor]:
+    def _reset_session(self) -> None:
+        self._session_id = None
+        self._initialized = False
+        self._protocol_version = _PROPOSED_PROTOCOL_VERSION
+
+    async def _request(
+        self,
+        method: str,
+        params: dict[str, Any],
+        *,
+        extra_headers: dict[str, str] | None = None,
+    ) -> dict[str, Any] | None:
+        """Send one request in an initialized session, starting a new session once if it expired.
+
+        Retrying is safe: the server rejects an unknown session before handling the request.
+        """
         await self.initialize()
-        result = await self._post("tools/list", {})
+        try:
+            return await self._post(method, params, extra_headers=extra_headers)
+        except _MCPSessionExpiredError:
+            logger.info("mcp_session_expired_reinitializing", method=method)
+        await self.initialize()
+        return await self._post(method, params, extra_headers=extra_headers)
+
+    async def list_tools(self) -> list[MCPToolDescriptor]:
+        result = await self._request("tools/list", {})
         tools = (result or {}).get("tools", [])
         return [
             MCPToolDescriptor(
@@ -265,8 +299,7 @@ class MCPTransport:
     async def call_tool(
         self, name: str, arguments: dict[str, Any], *, extra_headers: dict[str, str] | None = None
     ) -> MCPToolCallResult:
-        await self.initialize()
-        result = await self._post(
+        result = await self._request(
             "tools/call", {"name": name, "arguments": arguments}, extra_headers=extra_headers
         )
         result = result or {}

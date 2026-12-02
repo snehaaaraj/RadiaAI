@@ -10,7 +10,7 @@ import json
 import httpx
 import pytest
 
-from app.services.mcp.errors import MCPProtocolError
+from app.services.mcp.errors import MCPProtocolError, MCPUnavailableError
 from app.services.mcp.transport import MCPTransport
 
 pytestmark = pytest.mark.unit
@@ -119,5 +119,80 @@ async def test_other_tools_keep_the_configured_response_budget(tool_name: str) -
     try:
         with pytest.raises(MCPProtocolError, match="size limit"):
             await transport.call_tool(tool_name, {})
+    finally:
+        await transport.aclose()
+
+
+def _session_server(live_sessions: set[str], log: list[tuple[str, str | None]]):  # type: ignore[no-untyped-def]
+    """A stateful server: hands out session ids and 404s any it no longer knows."""
+    issued = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal issued
+        payload = json.loads(request.content)
+        session = request.headers.get("Mcp-Session-Id")
+        log.append((payload["method"], session))
+        if payload["method"] == "initialize":
+            issued += 1
+            new_session = f"s{issued}"
+            live_sessions.add(new_session)
+            response = _respond(request, {"protocolVersion": "2025-06-18"})
+            response.headers["Mcp-Session-Id"] = new_session
+            return response
+        if session not in live_sessions:
+            return httpx.Response(404)
+        if payload["method"] == "tools/list":
+            return _respond(request, {"tools": [{"name": "jama_list_projects"}]})
+        return _respond(request, {"content": [{"type": "text", "text": "ok"}]})
+
+    return handler
+
+
+@pytest.mark.parametrize("operation", ["list_tools", "call_tool"])
+async def test_an_expired_session_is_replaced_and_the_request_retried(operation: str) -> None:
+    """Regression: after the server's idle timeout every call 404'd until a backend restart."""
+    live: set[str] = set()
+    log: list[tuple[str, str | None]] = []
+    transport = _transport(_session_server(live, log))
+    try:
+        await transport.list_tools()
+        live.clear()
+        log.clear()
+
+        if operation == "list_tools":
+            assert [t.name for t in await transport.list_tools()] == ["jama_list_projects"]
+        else:
+            assert (await transport.call_tool("jama_list_projects", {})).text == "ok"
+
+        method = "tools/list" if operation == "list_tools" else "tools/call"
+        assert log == [
+            (method, "s1"),
+            ("initialize", None),
+            ("notifications/initialized", "s2"),
+            (method, "s2"),
+        ]
+    finally:
+        await transport.aclose()
+
+
+async def test_a_session_rejected_again_after_reinitializing_fails_without_looping() -> None:
+    log: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        log.append((payload["method"], request.headers.get("Mcp-Session-Id")))
+        if payload["method"] == "initialize":
+            response = _respond(request, {"protocolVersion": "2025-06-18"})
+            response.headers["Mcp-Session-Id"] = "s"
+            return response
+        if "id" not in payload:
+            return httpx.Response(202)
+        return httpx.Response(404)
+
+    transport = _transport(handler)
+    try:
+        with pytest.raises(MCPUnavailableError):
+            await transport.list_tools()
+        assert [m for m, _ in log].count("tools/list") == 2
     finally:
         await transport.aclose()
