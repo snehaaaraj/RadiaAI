@@ -199,6 +199,7 @@ class JamaItem(BaseModel):
         default_factory=dict,
         description=(
             "Jama's field map, carrying custom fields defined on the item type. "
+            "Picklist-backed values are returned as their option labels. "
             "Name, description and status are omitted here because each is already "
             "returned as its own attribute - description in particular is stored as "
             "raw HTML and dominated the payload."
@@ -580,7 +581,138 @@ class JamaClient:
                 system=SYSTEM,
                 operation=f"picklists/{picklist_id}",
             )
+        options = data.get("options")
+        if not isinstance(options, list):
+            options = await self._get_picklist_options(picklist_id)
+        data = {**data, "options": options}
         return data
+
+    async def _get_picklist_options(self, picklist_id: int) -> list[dict[str, Any]]:
+        path = f"picklists/{picklist_id}/options"
+        start_at = 0
+        options: list[dict[str, Any]] = []
+        while True:
+            payload = await self._get(
+                path, params={"startAt": start_at, "maxResults": MAX_PAGE_SIZE}
+            )
+            rows = payload.get("data")
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise ConnectorServiceError(
+                    "Jama returned an unexpected picklist options response.",
+                    system=SYSTEM,
+                    operation=path,
+                )
+            options.extend(rows)
+            meta = payload.get("meta")
+            page_info = meta.get("pageInfo") if isinstance(meta, dict) else None
+            if page_info is not None and not isinstance(page_info, dict):
+                raise ConnectorServiceError(
+                    "Jama returned malformed picklist pagination metadata.",
+                    system=SYSTEM,
+                    operation=path,
+                )
+            total = page_info.get("totalResults") if isinstance(page_info, dict) else None
+            start_at += len(rows)
+            if total is not None:
+                if type(total) is not int or total < start_at:
+                    raise ConnectorServiceError(
+                        "Jama returned invalid picklist pagination metadata.",
+                        system=SYSTEM,
+                        operation=path,
+                    )
+                if start_at >= total:
+                    break
+            elif len(rows) < MAX_PAGE_SIZE:
+                break
+            if not rows:
+                raise ConnectorServiceError(
+                    "Jama returned an empty picklist page before the reported total was reached.",
+                    system=SYSTEM,
+                    operation=path,
+                )
+        return options
+
+    async def _resolve_picklist_fields(self, raw: dict[str, Any]) -> dict[str, Any]:
+        fields = raw.get("fields")
+        if not isinstance(fields, dict):
+            return {}
+        if not any(
+            (type(value) is int)
+            or (isinstance(value, list) and any(type(option_id) is int for option_id in value))
+            for value in fields.values()
+        ):
+            return fields
+
+        item_type_id = raw.get("itemType")
+        if type(item_type_id) is not int or item_type_id <= 0:
+            return fields
+        item_type = await self.get_item_type(item_type_id)
+        definitions = item_type.get("fields")
+        if not isinstance(definitions, list):
+            raise ConnectorServiceError(
+                "Jama did not return item-type field definitions.",
+                system=SYSTEM,
+                operation=f"itemtypes/{item_type_id}",
+            )
+
+        picklists_by_field: dict[str, int] = {}
+        for definition in definitions:
+            if not isinstance(definition, dict):
+                continue
+            field_name = definition.get("name")
+            picklist_id = definition.get("pickList")
+            if (
+                definition.get("fieldType") in {"LOOKUP", "MULTI_LOOKUP"}
+                and isinstance(field_name, str)
+                and field_name in fields
+                and type(picklist_id) is int
+                and picklist_id > 0
+            ):
+                picklists_by_field[field_name] = picklist_id
+        if not picklists_by_field:
+            return fields
+
+        picklist_ids = sorted(set(picklists_by_field.values()))
+        options_by_picklist = await asyncio.gather(
+            *(self._get_picklist_options(picklist_id) for picklist_id in picklist_ids)
+        )
+        labels_by_picklist: dict[int, dict[int, str]] = {}
+        for picklist_id, options in zip(picklist_ids, options_by_picklist, strict=True):
+            labels: dict[int, str] = {}
+            for option in options:
+                option_id = option.get("id")
+                label = option.get("name")
+                if type(option_id) is int and isinstance(label, str):
+                    labels[option_id] = label
+            labels_by_picklist[picklist_id] = labels
+
+        resolved = dict(fields)
+        for field_name, picklist_id in picklists_by_field.items():
+            value = fields[field_name]
+            labels = labels_by_picklist[picklist_id]
+            resolved[field_name] = (
+                [
+                    self._resolve_picklist_option(option_id, labels, picklist_id)
+                    for option_id in value
+                ]
+                if isinstance(value, list)
+                else self._resolve_picklist_option(value, labels, picklist_id)
+            )
+        return resolved
+
+    @staticmethod
+    def _resolve_picklist_option(
+        option_id: object, labels: dict[int, str], picklist_id: int
+    ) -> object:
+        if type(option_id) is not int:
+            return option_id
+        if option_id not in labels:
+            raise ConnectorServiceError(
+                f"Jama option {option_id} was not found in picklist {picklist_id}.",
+                system=SYSTEM,
+                operation=f"picklists/{picklist_id}",
+            )
+        return labels[option_id]
 
     async def get_unassigned_release(self, project_id: int | None) -> int:
         """Resolve the existing Unassigned release for this item's project."""
@@ -675,7 +807,8 @@ class JamaClient:
                 operation=f"items/{item_id}",
                 detail={"item_id": item_id},
             )
-        item = self._item_from_raw(data)
+        item_data = {**data, "fields": await self._resolve_picklist_fields(data)}
+        item = self._item_from_raw(item_data)
         logger.info("jama_item_fetched", item_id=item_id, document_key=item.document_key)
         return item
 

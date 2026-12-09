@@ -136,6 +136,92 @@ async def test_get_item_maps_payload_to_model() -> None:
     assert handler.last_request.url.path == "/rest/v1/items/12345"
 
 
+async def test_get_item_resolves_single_and_multi_lookup_values() -> None:
+    item_payload = {
+        "meta": {"status": "OK"},
+        "data": {
+            "id": 761990,
+            "itemType": 67,
+            "fields": {
+                "name": "HMI alert requirement",
+                "status": 292,
+                "validation_method$67": [665, 667, 666],
+                "verification_method$67": [1015, 1178],
+            },
+        },
+    }
+    item_type_payload = {
+        "data": {
+            "fields": [
+                {"name": "status", "fieldType": "LOOKUP", "pickList": 63},
+                {
+                    "name": "validation_method$67",
+                    "fieldType": "MULTI_LOOKUP",
+                    "pickList": 301,
+                },
+                {
+                    "name": "verification_method$67",
+                    "fieldType": "MULTI_LOOKUP",
+                    "pickList": 235,
+                },
+            ]
+        }
+    }
+    picklist_payloads = {
+        63: {"data": {"id": 63, "name": "Status"}},
+        301: {"data": {"id": 301, "name": "Validation Method"}},
+        235: {"data": {"id": 235, "name": "Verification Methods - Requirements"}},
+    }
+    option_payloads = {
+        63: {
+            "data": [{"id": 292, "name": "Draft"}],
+            "meta": {"pageInfo": {"totalResults": 1}},
+        },
+        301: {
+            "data": [
+                {"id": 665, "name": "Engineering Review"},
+                {"id": 666, "name": "Traceability"},
+                {"id": 667, "name": "Analysis"},
+            ],
+            "meta": {"pageInfo": {"totalResults": 3}},
+        },
+        235: {
+            "data": [
+                {"id": 1015, "name": "Analysis"},
+                {"id": 1178, "name": "Test"},
+            ],
+            "meta": {"pageInfo": {"totalResults": 2}},
+        },
+    }
+    routes = {
+        "/items/761990": (200, item_payload),
+        "/itemtypes/67": (200, item_type_payload),
+        **{
+            f"/picklists/{picklist_id}/options": (200, payload)
+            for picklist_id, payload in option_payloads.items()
+        },
+        **{
+            f"/picklists/{picklist_id}": (200, payload)
+            for picklist_id, payload in picklist_payloads.items()
+        },
+    }
+    client, handler = make_client(jama_settings(), routed_responder(routes))
+
+    item = await client.get_item(761990)
+
+    assert item.status == "Draft"
+    assert item.fields["validation_method$67"] == [
+        "Engineering Review",
+        "Analysis",
+        "Traceability",
+    ]
+    assert item.fields["verification_method$67"] == ["Analysis", "Test"]
+    assert {request.url.path for request in handler.requests} >= {
+        "/rest/v1/picklists/301/options",
+        "/rest/v1/picklists/235/options",
+    }
+
+
 async def test_get_item_omits_fields_already_surfaced_as_attributes() -> None:
     """Jama repeats name/description/status inside 'fields'; the copy is dropped.
 

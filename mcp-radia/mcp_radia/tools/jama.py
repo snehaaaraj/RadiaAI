@@ -38,6 +38,7 @@ def register_jama_tools(server: MCPServer, client: JamaClient) -> list[str]:
             "as plain text, workflow status, project, its document-tree parent_id (the item "
             "directly above it in the tree, or null if top-level), created/modified "
             "timestamps, a web URL, and any custom fields defined on the item type.\n"
+            "Picklist-backed custom fields are returned as their option labels, not numeric IDs.\n"
             "\n"
             "Use when asked things like: 'show me Jama item 12345', 'what does that "
             "requirement actually say?', 'pull up the full text of item 12345', 'what is the "
