@@ -39,6 +39,8 @@ def register_jama_tools(server: MCPServer, client: JamaClient) -> list[str]:
             "directly above it in the tree, or null if top-level), created/modified "
             "timestamps, a web URL, and any custom fields defined on the item type.\n"
             "Picklist-backed custom fields are returned as their option labels, not numeric IDs.\n"
+            "For a user-facing summary, prefer a concise field/value table and omit internal "
+            "Jama option IDs unless the user asks how to configure or update those fields.\n"
             "\n"
             "Use when asked things like: 'show me Jama item 12345', 'what does that "
             "requirement actually say?', 'pull up the full text of item 12345', 'what is the "

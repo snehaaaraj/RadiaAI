@@ -243,9 +243,12 @@ def register_jama_write_tools(
     @server.tool(
         name="jama_get_picklist",
         annotations=READ_ONLY,
-        description="Read actual Jama picklist options and numeric option IDs. Use only a picklist "
-        "ID returned by jama_get_item_type. Resolve the user's requested option by its label; "
-        "never invent an option ID or select a safety classification on the user's behalf.",
+        description="Read actual Jama picklist options and numeric option IDs. These IDs are "
+        "internal values required by Jama's API when setting picklist fields, not user-facing "
+        "labels. Use only a picklist ID returned by jama_get_item_type. Resolve the user's "
+        "requested option by its label; never invent an option ID or select a safety "
+        "classification on the user's behalf. Omit option IDs from ordinary user-facing "
+        "summaries unless the user asks for them.",
     )
     async def jama_get_picklist(
         ctx: Context, picklist_id: Annotated[int, Field(gt=0)]
