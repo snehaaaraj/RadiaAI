@@ -95,6 +95,13 @@ _MCP_TOOL_RULE = """
 
 ## Using the tools
 
+For GENESYS data synced to Violet, use violet_explore_entities with filter_model
+{"application": {"filterType": "set", "values": ["Genesys"]}}. Use Violet
+entity IDs returned by search to look up relationships with Violet tools. The
+direct GENESYS connector and list_related_items for GENESYS are not implemented.
+Violet results reflect the connected account's access and synced data, not
+necessarily all data in GENESYS. Violet tools are read-only.
+
 For Jama upstream/downstream traceability, prefer jama_get_relationships when offered.
 Query each requested direction separately and follow next_start_at until it is null.
 These are one-hop traceability links, not document-tree children or grandchildren

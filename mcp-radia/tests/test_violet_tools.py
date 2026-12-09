@@ -195,6 +195,22 @@ async def test_violet_explore_tool_maps_arguments_to_remote_schema() -> None:
     ]
 
 
+async def test_violet_explore_forwards_genesys_application_filter() -> None:
+    fake = FakeVioletTransport(result={"entities": [{"id": "violet-id"}]})
+    genesys_filter = {"application": {"filterType": "set", "values": ["Genesys"]}}
+
+    async with connected_client(_server(fake)) as session:
+        result = await session.call_tool(
+            "violet_explore_entities", {"filter_model": genesys_filter, "limit": 10}
+        )
+
+    assert result.is_error is not True
+    assert result.structured_content == {"entities": [{"id": "violet-id"}]}
+    assert fake.calls[0][0] == "exploreEntities"
+    assert fake.calls[0][1]["filterModel"] == genesys_filter
+    assert fake.calls[0][1]["limit"] == 10
+
+
 async def test_violet_auth_failure_is_a_safe_mcp_tool_error() -> None:
     fake = FakeVioletTransport(
         error=ConnectorAuthError(

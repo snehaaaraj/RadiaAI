@@ -76,7 +76,8 @@ def register_violet_tools(server: MCPServer, client: VioletMCPClient) -> list[st
         description=(
             "Search accessible Violet entities using structured filters. Use "
             "violet_get_instructions first for query syntax and violet_get_explore_column_values "
-            "when a set filter needs canonical values. Read-only."
+            "when a set filter needs canonical values. For GENESYS data synced to Violet, "
+            'filter application with {"filterType":"set","values":["Genesys"]}. Read-only.'
         ),
         annotations=READ_ONLY,
     )

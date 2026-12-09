@@ -3,10 +3,11 @@
 A standalone [Model Context Protocol](https://modelcontextprotocol.io) server exposing
 RadiaAI's engineering systems of record, with explicitly confirmed Jama field writes.
 
-> **Status: Phases 0-2, 4, and 5 implemented.** The server exposes **13 read-only
-> tools and one confirmed-write tool** for Jama, Jira, Confluence, and cross-system linking. Vitech GENESYS
-> remains a [placeholder](#vitech-genesys--placeholder) and registers no tools.
-> Radia AI chat can optionally use the Jama tools; Jira/Confluence tools are not
+> **Status: Phases 0-2, 4, and 5 implemented.** The server exposes Jama, Jira,
+> Confluence, cross-system linking, and read-only Violet tools. Synced Vitech
+> GENESYS data is accessible through Violet; the direct GENESYS connector remains
+> a [placeholder](#vitech-genesys--placeholder) and registers no tools.
+> Radia AI chat can optionally use Jama and Violet tools; Jira/Confluence tools are not
 > currently in the chat allowlist. See [the architecture guide](../docs/architecture.md)
 > for the distinction between the standalone MCP surface and the chat integration.
 
@@ -242,7 +243,33 @@ the key in Key Vault and inject it into the MCP Container App as a secret. The M
 read-only Violet calls; they do not expose Violet's `handleChatMessage` meta-tool or any write
 operation.
 
-For a future user-scoped integration, the **trusted backend** may forward a user's key in the
+#### Reading GENESYS through Violet
+
+The path is GENESYS → Violet sync → Violet MCP → Radia MCP. No direct GENESYS
+credentials or `genesys_*` tools are required. The connected Violet account must
+be able to read the synced data; results reflect that account's permissions and
+the data available in Violet, not necessarily all records in GENESYS.
+
+Call `violet_explore_entities` with the following arguments (or ask RadiaAI
+live-data chat to list GENESYS entities):
+
+```json
+{
+  "filter_model": {
+    "application": {"filterType": "set", "values": ["Genesys"]}
+  },
+  "limit": 10
+}
+```
+
+Use the returned Violet entity `id`, not its `externalId`, with
+`violet_get_entity_relationships`. Discover available relationship types with
+`violet_get_relationship_model` and resolve related Violet IDs with
+`violet_get_entities_by_ids`. Follow search pagination as needed. The Violet
+route is read-only; `list_related_items` with `system="genesys"` still uses
+the unimplemented direct connector.
+
+For user-scoped integration, the **trusted backend** may forward a user's key in the
 `X-Radia-Violet-Api-Key` header. Each such call uses a separate, short-lived Violet session.
 Set `VIOLET_REQUIRE_USER_API_KEY=true` to reject missing keys even when a shared key is configured.
 The Radia backend adapter refuses to send a personal Violet key over HTTP; configure a verified HTTPS
@@ -250,8 +277,11 @@ connection to the private MCP service before enabling this path. Existing deploy
 use an `http://` backend-to-MCP URL must be updated before personal keys can be used.
 This header is trusted only behind the existing private-network and service-token boundary:
 never expose this endpoint or token to Claude, VS Code, or other untrusted clients. Per-user
-Violet account storage, user settings, and the authenticated external MCP gateway are not yet
-implemented. Turning on this flag before a trusted caller supplies keys will make Violet calls fail.
+Violet account storage and Radia settings are available when configured. An experimental
+authenticated external MCP gateway is also available; see the
+[centralized MCP architecture](../CENTRALIZED_MCP_ARCHITECTURE.md) for its deployment and
+validation limits. Turning on this flag before a trusted caller supplies keys will make Violet
+calls fail.
 
 Violet's public MCP documentation recommends OAuth and documents interactive sign-in plus
 workspace selection, but does not publish the custom-client authorization/token/refresh details.
@@ -280,8 +310,9 @@ Prefer a dedicated service account over a person's credentials.
 
 ### Vitech GENESYS — placeholder
 
-**Not implemented.** No `genesys_*` tools are registered, and `list_related_items` returns a note
-rather than results for `system="genesys"`.
+**Direct connector not implemented.** No `genesys_*` tools are registered, and
+`list_related_items` returns a note rather than results for `system="genesys"`.
+For synced data, use the [Violet route](#reading-genesys-through-violet).
 
 This is Vitech GENESYS, the MBSE tool now owned by Zuken — **not Genesys Cloud CX**, the
 contact-centre platform that shares the name. Its REST contract could not be verified: Vitech's
