@@ -46,6 +46,8 @@ async def test_both_jama_tools_are_advertised() -> None:
         "jama_get_children",
         "jama_get_relationships",
         "jama_list_projects",
+        "jama_list_item_versions",
+        "jama_get_item_version",
         "jama_get_item_type",
         "jama_get_picklist",
         "jama_prepare_field_update",
@@ -138,6 +140,23 @@ async def test_list_projects_resolves_project_names_to_numeric_ids() -> None:
     assert handler.last_request.url.path == "/rest/v1/projects"
 
 
+async def test_item_version_tools_use_jama_version_endpoints() -> None:
+    server, handler = _server_with(json_responder({"data": [{"versionNumber": 3}]}))
+    async with connected_client(server) as session:
+        versions = await session.call_tool(
+            "jama_list_item_versions", {"item_id": 123, "start_at": 50, "max_results": 10}
+        )
+        assert not versions.is_error
+        assert handler.last_request.url.path == "/rest/v1/abstractitems/123/versions"
+        assert handler.last_request.url.params["startAt"] == "50"
+        assert handler.last_request.url.params["maxResults"] == "10"
+        version = await session.call_tool(
+            "jama_get_item_version", {"item_id": 123, "version_number": 3}
+        )
+        assert not version.is_error
+        assert handler.last_request.url.path == "/rest/v1/abstractitems/123/versions/3"
+
+
 async def test_a_missing_item_becomes_a_tool_error_not_a_crash() -> None:
     server, _ = _server_with(json_responder({"meta": {}}, status_code=404))
 
@@ -189,6 +208,8 @@ async def test_tools_are_still_listed_when_jama_is_unconfigured() -> None:
         "jama_get_children",
         "jama_get_relationships",
         "jama_list_projects",
+        "jama_list_item_versions",
+        "jama_get_item_version",
         "jama_get_item_type",
         "jama_get_picklist",
         "jama_prepare_field_update",

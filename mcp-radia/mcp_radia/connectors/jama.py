@@ -550,6 +550,19 @@ class JamaClient:
 
     # -- public API ---------------------------------------------------------
 
+    async def list_item_versions(
+        self, item_id: int, start_at: int, max_results: int
+    ) -> dict[str, Any]:
+        """Return one page of Jama's version history."""
+        return await self._get(
+            f"abstractitems/{item_id}/versions",
+            {"startAt": start_at, "maxResults": max_results},
+        )
+
+    async def get_item_version(self, item_id: int, version_number: int) -> dict[str, Any]:
+        """Return one version's metadata and change details."""
+        return await self._get(f"abstractitems/{item_id}/versions/{version_number}")
+
     async def get_raw_item(self, item_id: int) -> dict[str, Any]:
         payload = await self._get(f"items/{item_id}")
         data = payload.get("data")

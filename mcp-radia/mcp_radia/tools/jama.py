@@ -5,7 +5,7 @@ connector failures into ``ToolError`` via the shared guard. All logic lives in
 :mod:`mcp_radia.connectors.jama`.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 from pydantic import Field
@@ -259,12 +259,57 @@ def register_jama_tools(server: MCPServer, client: JamaClient) -> list[str]:
             if owned:
                 await scoped.aclose()
 
+    @server.tool(
+        name="jama_list_item_versions",
+        title="List Jama item versions",
+        description="Read one page of an item's version history. Resolve its numeric ID first.",
+        annotations=READ_ONLY,
+    )
+    async def jama_list_item_versions(
+        ctx: Context,
+        item_id: Annotated[int, Field(gt=0, description="Numeric Jama item ID.")],
+        start_at: Annotated[int, Field(ge=0, description="Zero-based page offset.")] = 0,
+        max_results: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = MAX_PAGE_SIZE,
+    ) -> dict[str, Any]:
+        scoped, owned = jama_client_for_request(ctx, client)
+        try:
+            return await guard(
+                "jama_list_item_versions",
+                lambda: scoped.list_item_versions(item_id, start_at, max_results),
+            )
+        finally:
+            if owned:
+                await scoped.aclose()
+
+    @server.tool(
+        name="jama_get_item_version",
+        title="Get Jama item version",
+        description="Read version metadata and change details for one Jama item version.",
+        annotations=READ_ONLY,
+    )
+    async def jama_get_item_version(
+        ctx: Context,
+        item_id: Annotated[int, Field(gt=0, description="Numeric Jama item ID.")],
+        version_number: Annotated[int, Field(gt=0, description="Jama version number.")],
+    ) -> dict[str, Any]:
+        scoped, owned = jama_client_for_request(ctx, client)
+        try:
+            return await guard(
+                "jama_get_item_version",
+                lambda: scoped.get_item_version(item_id, version_number),
+            )
+        finally:
+            if owned:
+                await scoped.aclose()
+
     names = [
         "jama_get_item",
         "jama_search",
         "jama_get_children",
         "jama_get_relationships",
         "jama_list_projects",
+        "jama_list_item_versions",
+        "jama_get_item_version",
     ]
     logger.info(
         "jama_tools_registered",

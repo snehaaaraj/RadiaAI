@@ -61,6 +61,8 @@
     { "name": "jama_get_item", "description": "Read a Jama item's details." },
     { "name": "jama_get_children", "description": "Read children of a Jama container." },
     { "name": "jama_get_relationships", "description": "Read paginated upstream or downstream Jama traceability links." },
+    { "name": "jama_list_item_versions", "description": "Read an item's version history." },
+    { "name": "jama_get_item_version", "description": "Read details of one item version." },
     { "name": "jama_get_item_type", "description": "Read real field definitions for an item type." },
     { "name": "jama_get_picklist", "description": "Read valid picklist values." },
     { "name": "jama_prepare_field_update", "description": "Preview requested field changes without writing." },

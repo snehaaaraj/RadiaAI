@@ -409,6 +409,8 @@ class MCPSettings(BaseSettings):
             "jama_get_children",
             "jama_get_relationships",
             "jama_list_projects",
+            "jama_list_item_versions",
+            "jama_get_item_version",
             "jama_get_item_type",
             "jama_get_picklist",
             "jama_prepare_field_update",

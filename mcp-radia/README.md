@@ -54,7 +54,7 @@ the extension's configuration and restart it. Never send secrets with support lo
 ### What colleagues can do
 
 - List projects, search items, read item details and children, and inspect item
-  types and picklists.
+  types, picklists, and item version history.
 - Read native upstream/downstream traceability using `jama_get_relationships`.
   Request each direction separately and follow `next_start_at` until null for
   all pages. These are one-hop links, not containment children/grandchildren or
