@@ -213,7 +213,7 @@ export default function SetReview() {
     try {
       const parsed = await parseRequirementsFromPdf(file);
       if (parsed.length === 0) {
-        setParseError('No requirements found in the PDF. Expected format: WR-ACR-XXX or WR-TXT-XXXX requirement IDs.');
+        setParseError('No requirements found in the PDF. Expected format: WR-ACR-XXX, WR-SYSR-XXXX, or WR-TXT-XXXX requirement IDs.');
         setIsParsing(false);
         return;
       }

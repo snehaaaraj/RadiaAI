@@ -38,15 +38,15 @@ async function extractTextFromPdf(file: File): Promise<string> {
 /**
  * Parse extracted PDF text to find individual requirements.
  *
- * Strategy: anchor on "Title <value> Release" patterns in the metadata tables,
+ * Strategy: anchor on "Title <value> Release/Rationale" patterns in metadata tables,
  * then look backwards to find the WR-xxx-### ID that owns each Title field.
  * This naturally excludes cross-references (like "see WR-ACR-155") because
  * they don't have their own Title metadata fields.
  */
 function parseRequirementsFromText(fullText: string): ParsedRequirement[] {
-  // Step 1: find all "Title <Value> Release" metadata field patterns
+  // Step 1: find Title metadata fields; Jama exports can place Rationale or Release after Title.
   // These mark the metadata table of each real requirement
-  const titleFieldRegex = /\bTitle\s+(\S[\s\S]{1,200}?)\s+Release\b/g;
+  const titleFieldRegex = /\bTitle\s+(\S[\s\S]{1,200}?)\s+(?:Release|Rationale)\b/g;
   const titleAnchors: { titleValue: string; index: number }[] = [];
   let tm: RegExpExecArray | null;
   while ((tm = titleFieldRegex.exec(fullText)) !== null) {
@@ -63,7 +63,7 @@ function parseRequirementsFromText(fullText: string): ParsedRequirement[] {
 
   // Step 2: for each Title anchor, search backwards to find the nearest WR-xxx-### ID
   // That ID is the requirement this Title field belongs to
-  const idRegex = /\b(WR-(?:ACR|TXT|PLR)-\d+)\b/g;
+  const idRegex = /\b(WR-(?:ACR|SYSR|TXT|PLR)-\d+)\b/g;
   const allIdHits: { id: string; index: number }[] = [];
   let im: RegExpExecArray | null;
   while ((im = idRegex.exec(fullText)) !== null) {
@@ -139,7 +139,7 @@ function parseRequirementsFromText(fullText: string): ParsedRequirement[] {
   // metadata table (e.g., WR-TXT-6529, WR-TXT-6523). These are identified by being
   // preceded by a section number (like "1.1.4.1") in the flat text.
   const claimedIds = new Set(anchors.map((a) => a.id));
-  const headingIdRegex = /(?:\d+(?:\.\d+)+\s+)(WR-(?:ACR|TXT|PLR)-\d+)\b/g;
+  const headingIdRegex = /(?:\d+(?:\.\d+)+\s+)(WR-(?:ACR|SYSR|TXT|PLR)-\d+)\b/g;
   interface HeadingOnly { id: string; index: number }
   const headingOnlyItems: HeadingOnly[] = [];
   let hm: RegExpExecArray | null;
