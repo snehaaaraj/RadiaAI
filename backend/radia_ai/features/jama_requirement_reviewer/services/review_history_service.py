@@ -279,7 +279,9 @@ class ReviewHistoryService:
             )
         return (text or "").strip()
 
-    def _new_review_id(self, owner_id: str | None = None, idempotency_key: str | None = None) -> str:
+    def _new_review_id(
+        self, owner_id: str | None = None, idempotency_key: str | None = None
+    ) -> str:
         if owner_id and idempotency_key:
             return f"rev-{uuid5(NAMESPACE_URL, f'{owner_id}:{idempotency_key}')}"
         return f"rev-{uuid4()}"

@@ -219,6 +219,7 @@ class ReviewHistoryRepository:
         owner_id: str | None = None,
     ) -> ReviewHistoryEntry:
         """Record a disposition; ``owner_id`` restricts the update to that user's review."""
+
         def transform(entry: ReviewHistoryEntry) -> ReviewHistoryEntry:
             if disposition.finding_index >= len(entry.findings):
                 raise ValidationError(
@@ -246,6 +247,7 @@ class ReviewHistoryRepository:
         owner_id: str | None = None,
     ) -> ReviewHistoryEntry:
         """Record a decision on the final recommendation; ``owner_id`` restricts the update."""
+
         def transform(entry: ReviewHistoryEntry) -> ReviewHistoryEntry:
             if entry.final_recommendation is None:
                 raise ValidationError(
