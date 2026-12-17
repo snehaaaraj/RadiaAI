@@ -9,12 +9,29 @@ router = APIRouter()
 
 _SNAPSHOT = Path(__file__).resolve().parents[3] / "windrunner_snapshot"
 _JSON_FILES = frozenset(
-    {"data.json", "catalog.json", "se.json", "ops.json", "wtb.json",
-     "jira.json", "jkeys.json", "sysmat.json"}
+    {
+        "data.json",
+        "catalog.json",
+        "se.json",
+        "ops.json",
+        "wtb.json",
+        "jira.json",
+        "jkeys.json",
+        "sysmat.json",
+    }
 )
 _IMAGES = frozenset(
-    {"bad311.png", "bad312.png", "bad791.png", "dec31.png", "dec79.png",
-     "idef311.png", "idef312.png", "idef791.png", "radia-logo-white.png"}
+    {
+        "bad311.png",
+        "bad312.png",
+        "bad791.png",
+        "dec31.png",
+        "dec79.png",
+        "idef311.png",
+        "idef312.png",
+        "idef791.png",
+        "radia-logo-white.png",
+    }
 )
 
 
