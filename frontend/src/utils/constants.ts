@@ -11,6 +11,7 @@ export const SIDEBAR_COLLAPSED_WIDTH = 76;
 export const ROUTES = {
   LANDING: '/',
   JAMA_ROUNDTRIP: '/jama-roundtrip',
+  WINDRUNNER_DASHBOARD: '/windrunner-dashboard',
   HOME: '/workspace',
   REVIEW_REQUIREMENT: '/review/requirement',
   REVIEW_SET: '/review/set',
@@ -26,6 +27,7 @@ export const ROUTES = {
 export const ROUTE_TITLES: Record<string, string> = {
   [ROUTES.LANDING]: 'Launchpad',
   [ROUTES.JAMA_ROUNDTRIP]: 'Jama Roundtrip',
+  [ROUTES.WINDRUNNER_DASHBOARD]: 'WindRunner Systems Engineering',
   [ROUTES.HOME]: 'Home',
   [ROUTES.REVIEW_REQUIREMENT]: 'Individual Requirement Review',
   [ROUTES.REVIEW_SET]: 'Set Review',

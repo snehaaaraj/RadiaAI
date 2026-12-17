@@ -29,6 +29,7 @@ from app.api.v1.endpoints import (
     search,
     standards,
     violet,
+    windrunner,
 )
 from app.core.security import require_admin, require_user
 
@@ -57,6 +58,9 @@ router.include_router(review.router, prefix="/review", tags=["Review"], dependen
 router.include_router(standards.router, prefix="/standards", tags=["Standards"], dependencies=_user)
 router.include_router(jama.router, prefix="/jama", tags=["Jama"], dependencies=_user)
 router.include_router(violet.router, prefix="/violet", tags=["Violet"], dependencies=_user)
+router.include_router(
+    windrunner.router, prefix="/windrunner", tags=["WindRunner"], dependencies=_user
+)
 router.include_router(
     mcp_gateway.router, prefix="/mcp-gateway", tags=["MCP Gateway"], dependencies=_user
 )

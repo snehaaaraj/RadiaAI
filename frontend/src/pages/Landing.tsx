@@ -39,7 +39,7 @@ const highlights = [
 ] as const;
 
 type ToolResource = {
-  id: 'jama-requirement-review' | 'jama-roundtrip';
+  id: 'jama-requirement-review' | 'windrunner-dashboard' | 'jama-roundtrip';
   label: string;
   description: string;
   route: string;
@@ -54,6 +54,14 @@ const TOOL_RESOURCES: ToolResource[] = [
       'Run AI-powered quality checks for Jama requirements with explainable findings/suggestions and resource traceability-ready outputs.',
     route: ROUTES.HOME,
     ctaLabel: 'Open workspace',
+  },
+  {
+    id: 'windrunner-dashboard',
+    label: 'WindRunner Systems Engineering',
+    description:
+      'Explore the WindRunner engineering snapshot, function traceability, interfaces, and readiness.',
+    route: ROUTES.WINDRUNNER_DASHBOARD,
+    ctaLabel: 'Open dashboard',
   },
   {
     id: 'jama-roundtrip',
@@ -76,7 +84,7 @@ export default function Landing() {
 
   const [searchParams] = useSearchParams();
   const requestedToolId = searchParams.get('tool');
-  const requestedTabToolId: ToolResource['id'] = requestedToolId === 'jama-roundtrip' ? 'jama-roundtrip' : DEFAULT_TOOL_ID;
+  const requestedTabToolId = TOOL_RESOURCES.find((tool) => tool.id === requestedToolId)?.id ?? DEFAULT_TOOL_ID;
   const [selectedToolId, setSelectedToolId] = useState<ToolResource['id']>(requestedTabToolId);
 
   useEffect(() => {

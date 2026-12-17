@@ -23,6 +23,12 @@ You can still change the project filter manually afterward.
 Clearing imported requirement text deselects the item while retaining its project
 and search key, so the same requirement can be selected and loaded again.
 
+The WindRunner Systems Engineering tool displays the bundled, dated engineering
+snapshot to authenticated Radia users. Its Violet status checks require the
+read-only MCP gateway and Violet access to be configured; they do not rebuild the
+snapshot. Jira status refresh is unavailable until per-user Atlassian OAuth is
+implemented. No shared Jira account is used by this tool.
+
 ---
 
 ## Architecture

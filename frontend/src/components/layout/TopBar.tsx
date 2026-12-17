@@ -27,6 +27,7 @@ const SUPPORT_EMAIL = 'sneha.nagaraju@radia.com';
 const BUG_REPORT_EMAIL = 'sneha.nagaraju@radia.com';
 const LANDING_NAV_ITEMS: LandingNavItem[] = [
   { label: 'Jama Requirement Reviewer', path: ROUTES.HOME },
+  { label: 'WindRunner Systems Engineering', path: ROUTES.WINDRUNNER_DASHBOARD },
   { label: 'Jama Roundtrip', path: ROUTES.JAMA_ROUNDTRIP },
 ];
 const TOOL_RESOURCE_NAME = 'Jama Requirement Reviewer';
