@@ -166,7 +166,8 @@ describe('Set Review - survives a browser reload', () => {
     // Only the queued review, which was never sent, starts again.
     await waitFor(() => expect(reviewRequirement).toHaveBeenCalledTimes(1));
     expect(reviewRequirement).toHaveBeenCalledWith(
-      expect.objectContaining({ requirement_id: 'WR-ACR-003', set_id: SET_ID })
+      expect.objectContaining({ requirement_id: 'WR-ACR-003', set_id: SET_ID }),
+      expect.any(String)
     );
     expect(createReviewSet).not.toHaveBeenCalled();
     expect(screen.getByText(/TIMEOUT_ERROR: Timed out/)).toBeInTheDocument();
@@ -182,6 +183,9 @@ describe('Set Review - survives a browser reload', () => {
     render(<SetReview />);
 
     await waitFor(() => expect(reviewRequirement).toHaveBeenCalledTimes(1));
-    expect(reviewRequirement).toHaveBeenCalledWith(expect.objectContaining({ requirement_id: 'WR-ACR-002' }));
+    expect(reviewRequirement).toHaveBeenCalledWith(
+      expect.objectContaining({ requirement_id: 'WR-ACR-002' }),
+      expect.any(String)
+    );
   });
 });

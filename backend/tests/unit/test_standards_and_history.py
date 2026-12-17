@@ -54,6 +54,34 @@ def test_set_review_id_groups_requirement_reviews(client: TestClient) -> None:
 
 
 @pytest.mark.unit
+def test_requirement_review_retry_reuses_recorded_result(client: TestClient) -> None:
+    headers = {"Idempotency-Key": "set-item-retry-1"}
+    payload = {**_SET_REQUIREMENT, "requirement_id": "REQ-RETRY-1"}
+
+    first = client.post("/api/v1/review/requirement", json=payload, headers=headers)
+    second = client.post("/api/v1/review/requirement", json=payload, headers=headers)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json()["data"]["review_id"] == first.json()["data"]["review_id"]
+    entries = client.get("/api/v1/review/history", params={"workflow": "set"}).json()["data"][
+        "entries"
+    ]
+    assert sum(entry["review_id"] == first.json()["data"]["review_id"] for entry in entries) == 1
+
+
+@pytest.mark.unit
+def test_review_history_storage_errors_are_not_reported_as_missing() -> None:
+    class FailingBlob(InMemoryBlobClient):
+        def download_blob(self, blob_name: str) -> bytes:
+            raise RuntimeError(f"storage unavailable for {blob_name}")
+
+    repository = ReviewHistoryRepository(FailingBlob())
+    with pytest.raises(RuntimeError, match="storage unavailable"):
+        repository.get_entry("rev-storage-error")
+
+
+@pytest.mark.unit
 def test_set_results_reject_unknown_set_id(client: TestClient) -> None:
     unknown = client.get("/api/v1/review/sets/set-00000000-0000-4000-8000-000000000000/results")
     assert unknown.status_code == 422

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from azure.core.exceptions import ResourceExistsError
+from azure.core.exceptions import ResourceExistsError, ResourceModifiedError
 from fastapi import HTTPException, UploadFile
 from starlette.datastructures import Headers
 
@@ -61,13 +61,27 @@ class _MemoryBlob:
         self.container = container
         self.name = name
 
-    def upload_blob(self, data: bytes, *, overwrite: bool = False, **_: Any) -> None:
+    def upload_blob(
+        self,
+        data: bytes,
+        *,
+        overwrite: bool = False,
+        etag: str | None = None,
+        **_: Any,
+    ) -> None:
         if not overwrite and self.name in self.container.data:
             raise ResourceExistsError("already exists")
+        if etag is not None and etag != self.container.etags.get(self.name):
+            raise ResourceModifiedError("modified")
         self.container.data[self.name] = data
+        self.container.etags[self.name] = str(self.container.versions.get(self.name, 0) + 1)
+        self.container.versions[self.name] = int(self.container.etags[self.name])
 
     def download_blob(self) -> _MemoryDownload:
         return _MemoryDownload(self.container.data[self.name])
+
+    def get_blob_properties(self) -> SimpleNamespace:
+        return SimpleNamespace(etag=self.container.etags[self.name])
 
 
 class _MemoryDownload:
@@ -81,6 +95,8 @@ class _MemoryDownload:
 class _MemoryContainer:
     def __init__(self) -> None:
         self.data: dict[str, bytes] = {}
+        self.etags: dict[str, str] = {}
+        self.versions: dict[str, int] = {}
 
     def get_blob_client(self, name: str) -> _MemoryBlob:
         return _MemoryBlob(self, name)
@@ -177,7 +193,10 @@ class _MemoryJobStore:
     def __init__(self, job: dict[str, Any]) -> None:
         self.job = job
 
-    def get(self, _: str) -> dict[str, Any]:
+    def claim(self, _: str, *, dequeue_count: int) -> dict[str, Any] | None:
+        if self.job["status"] in {"completed", "failed", "processing"}:
+            return None
+        self.job.update(status="processing", attempt=dequeue_count)
         return self.job.copy()
 
     def update(self, _: str, **fields: Any) -> dict[str, Any]:

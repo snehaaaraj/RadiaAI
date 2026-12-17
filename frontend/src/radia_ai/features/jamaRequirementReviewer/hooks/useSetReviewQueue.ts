@@ -120,11 +120,12 @@ export function useSetReviewQueue(initialStatuses?: StatusMap) {
   const runOne = useCallback(
     async (item: SetReviewQueueItem) => {
       inFlightRef.current.add(item.key);
+      const idempotencyKey = crypto.randomUUID();
       try {
         for (let attempt = 0; attempt < 2; attempt += 1) {
           patch(item.key, { state: 'reviewing', startedAt: Date.now() });
           try {
-            const result = await reviewRequirement(item.payload);
+            const result = await reviewRequirement(item.payload, idempotencyKey);
             if (result.completion.status === 'failed' && attempt === 0) continue;
             patch(item.key, { state: 'done', result });
             return;

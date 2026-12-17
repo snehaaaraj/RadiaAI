@@ -75,6 +75,19 @@ class InMemoryBlobClient:
             raise ResourceNotFoundError("Blob not found")
         return self._blobs[blob_name]
 
+    def download_blob_with_etag(self, blob_name: str) -> tuple[bytes, str]:
+        return self.download_blob(blob_name), "test-etag"
+
+    def upload_blob_if_match(
+        self,
+        blob_name: str,
+        data: bytes,
+        etag: str,
+        content_type: str = "application/octet-stream",
+    ) -> str:
+        self._blobs[blob_name] = data
+        return f"https://test.blob.core.windows.net/test/{blob_name}"
+
     def delete_blob(self, blob_name: str) -> None:
         self._blobs.pop(blob_name, None)
 

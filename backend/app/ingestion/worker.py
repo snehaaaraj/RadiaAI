@@ -23,10 +23,9 @@ def process_ingestion_job(
 ) -> None:
     """Process one queue message, persisting retry/failure state before re-raising."""
     store = job_store or IngestionJobStore(settings)
-    job = store.get(job_id)
-    if job["status"] in {"completed", "failed"}:
+    job = store.claim(job_id, dequeue_count=dequeue_count)
+    if job is None:
         return
-    store.update(job_id, status="processing", attempt=dequeue_count, message="Ingestion running.")
     result: dict[str, Any] = {}
     try:
         ingestion = build_ingestion_service(settings)

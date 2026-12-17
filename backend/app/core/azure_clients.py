@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING, Any, cast
 
+from azure.core import MatchConditions
 from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import ResourceNotFoundError
 from azure.search.documents import SearchClient
@@ -555,6 +556,31 @@ class BlobStorageClient:
         blob_client.upload_blob(
             data,
             overwrite=True,
+            content_settings=ContentSettings(content_type=content_type),
+        )
+        return cast(str, blob_client.url)
+
+    def download_blob_with_etag(self, blob_name: str) -> tuple[bytes, str]:
+        """Download a blob and return its current ETag for conditional updates."""
+        blob_client = self._container_client.get_blob_client(blob_name)
+        download = blob_client.download_blob()
+        properties = blob_client.get_blob_properties()
+        return download.readall(), str(properties.etag)
+
+    def upload_blob_if_match(
+        self,
+        blob_name: str,
+        data: bytes,
+        etag: str,
+        content_type: str = "application/octet-stream",
+    ) -> str:
+        """Replace a blob only if it still has the supplied ETag."""
+        blob_client = self._container_client.get_blob_client(blob_name)
+        blob_client.upload_blob(
+            data,
+            overwrite=True,
+            etag=etag,
+            match_condition=MatchConditions.IfNotModified,
             content_settings=ContentSettings(content_type=content_type),
         )
         return cast(str, blob_client.url)

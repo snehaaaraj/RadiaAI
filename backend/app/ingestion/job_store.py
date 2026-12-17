@@ -9,7 +9,8 @@ from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 
-from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
+from azure.core import MatchConditions
+from azure.core.exceptions import ResourceExistsError, ResourceModifiedError, ResourceNotFoundError
 from azure.storage.blob import BlobServiceClient
 from azure.storage.queue import QueueClient
 
@@ -19,6 +20,7 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 _JOB_PREFIX = "system/ingestion-jobs"
 _UPLOAD_PREFIX = "system/ingestion-uploads"
+_PROCESSING_LEASE = timedelta(minutes=30)
 
 
 class JobNotFoundError(LookupError):
@@ -205,14 +207,67 @@ class IngestionJobStore:
         except ResourceNotFoundError as exc:
             raise JobNotFoundError(job_id) from exc
 
+    def claim(self, job_id: str, *, dequeue_count: int) -> dict[str, Any] | None:
+        """Atomically claim a queued job, returning None when another worker owns it."""
+        blob = self._container.get_blob_client(self._job_blob_name(job_id))
+        for _ in range(5):
+            try:
+                download = blob.download_blob()
+                job = cast(dict[str, Any], json.loads(download.readall()))
+                etag = str(blob.get_blob_properties().etag)
+            except ResourceNotFoundError as exc:
+                raise JobNotFoundError(job_id) from exc
+
+            if job["status"] in {"completed", "failed"}:
+                return None
+            if job["status"] == "processing":
+                started = datetime.fromisoformat(
+                    job.get("processing_started_at", job["updated_at"])
+                )
+                if datetime.now(UTC) - started < _PROCESSING_LEASE:
+                    return None
+
+            job.update(
+                status="processing",
+                attempt=dequeue_count,
+                message="Ingestion running.",
+                processing_started_at=datetime.now(UTC).isoformat(),
+                updated_at=datetime.now(UTC).isoformat(),
+            )
+            try:
+                blob.upload_blob(
+                    json.dumps(job).encode(),
+                    overwrite=True,
+                    etag=etag,
+                    match_condition=MatchConditions.IfNotModified,
+                )
+                return job
+            except ResourceModifiedError:
+                continue
+        return None
+
     def update(self, job_id: str, **fields: object) -> dict[str, Any]:
         """Update mutable job state while preserving its original request data."""
-        job = self.get(job_id)
-        job.update(fields, updated_at=datetime.now(UTC).isoformat())
-        self._container.get_blob_client(self._job_blob_name(job_id)).upload_blob(
-            json.dumps(job).encode(), overwrite=True
-        )
-        return job
+        blob = self._container.get_blob_client(self._job_blob_name(job_id))
+        for _ in range(5):
+            try:
+                download = blob.download_blob()
+                job = cast(dict[str, Any], json.loads(download.readall()))
+                etag = str(blob.get_blob_properties().etag)
+            except ResourceNotFoundError as exc:
+                raise JobNotFoundError(job_id) from exc
+            job.update(fields, updated_at=datetime.now(UTC).isoformat())
+            try:
+                blob.upload_blob(
+                    json.dumps(job).encode(),
+                    overwrite=True,
+                    etag=etag,
+                    match_condition=MatchConditions.IfNotModified,
+                )
+                return job
+            except ResourceModifiedError:
+                continue
+        raise RuntimeError(f"Ingestion job {job_id} is being updated concurrently.")
 
     def get_upload(self, job: dict[str, Any]) -> bytes:
         """Download the staged upload belonging to a job."""

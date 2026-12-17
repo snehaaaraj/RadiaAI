@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from app.core.exceptions import JamaWriteConflictError, ValidationError
 from radia_ai.features.jama_requirement_reviewer.models.review_history_models import (
@@ -49,8 +49,9 @@ class ReviewHistoryService:
         jama_item_id: int | None = None,
         jama_modified_date: str | None = None,
         set_id: str | None = None,
+        idempotency_key: str | None = None,
     ) -> str:
-        review_id = self._new_review_id()
+        review_id = self._new_review_id(owner_id, idempotency_key)
         entry = create_requirement_history_entry(
             review_id=review_id,
             created_at=self._utc_now(),
@@ -60,9 +61,28 @@ class ReviewHistoryService:
             jama_item_id=jama_item_id,
             jama_modified_date=jama_modified_date,
             set_id=set_id,
+            idempotency_key=idempotency_key,
         ).model_copy(update={"owner_id": owner_id, "owner_name": owner_name})
         self._repository.add_entry(entry)
         return review_id
+
+    def find_idempotent_requirement_review(
+        self, owner_id: str, idempotency_key: str
+    ) -> RequirementReviewResponse | None:
+        entry = self._repository.find_by_idempotency_key(owner_id, idempotency_key)
+        if entry is None:
+            return None
+        return RequirementReviewResponse(
+            review_id=entry.review_id,
+            overall=entry.overall,
+            completion=entry.completion,
+            category_results=entry.category_results,
+            findings=entry.findings,
+            determinism=entry.determinism,
+            requirement_text=entry.requirement_text,
+            final_recommendation=entry.final_recommendation,
+            duration_ms=entry.duration_ms,
+        )
 
     def create_set(
         self,
@@ -259,7 +279,9 @@ class ReviewHistoryService:
             )
         return (text or "").strip()
 
-    def _new_review_id(self) -> str:
+    def _new_review_id(self, owner_id: str | None = None, idempotency_key: str | None = None) -> str:
+        if owner_id and idempotency_key:
+            return f"rev-{uuid5(NAMESPACE_URL, f'{owner_id}:{idempotency_key}')}"
         return f"rev-{uuid4()}"
 
     def _utc_now(self) -> str:

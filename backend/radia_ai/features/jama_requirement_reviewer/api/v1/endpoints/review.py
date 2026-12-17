@@ -3,7 +3,7 @@
 from time import perf_counter
 
 from anyio import to_thread
-from fastapi import APIRouter, Path, Query, Request, status
+from fastapi import APIRouter, Header, Path, Query, Request, status
 
 from app.core.logging import get_logger
 from app.core.security import RadiaUserDep
@@ -84,8 +84,19 @@ async def review_requirement(
     user: RadiaUserDep,
     service: RequirementReviewServiceDep,
     history_service: ReviewHistoryServiceDep,
+    idempotency_key: str | None = Header(
+        default=None, alias="Idempotency-Key", min_length=1, max_length=255
+    ),
 ) -> APIResponse[RequirementReviewResponse]:
     logger.info("requirement_review_requested", requirement_id=body.requirement_id or "")
+    if idempotency_key:
+        existing = await to_thread.run_sync(
+            lambda: history_service.find_idempotent_requirement_review(
+                user.subject_key, idempotency_key
+            )
+        )
+        if existing is not None:
+            return APIResponse(data=existing, request_id=request.state.request_id)
     if body.set_id is not None:
         set_id = body.set_id
         # Reject before the expensive review runs; reviews may only join the caller's own set.
@@ -104,6 +115,7 @@ async def review_requirement(
             jama_item_id=body.jama_item_id,
             jama_modified_date=body.jama_modified_date,
             set_id=body.set_id,
+            idempotency_key=idempotency_key,
         )
     )
     response = response.model_copy(update={"review_id": review_id})

@@ -148,6 +148,8 @@ class ReviewHistoryEntry(BaseModel):
     duration_ms: int | None = None
     # Groups the per-requirement entries of one set review run.
     set_id: str | None = None
+    # Stable client key used to make retries safe.
+    idempotency_key: str | None = None
 
 
 class ReviewHistoryListResponse(BaseModel):
@@ -166,6 +168,7 @@ def create_requirement_history_entry(
     jama_item_id: int | None = None,
     jama_modified_date: str | None = None,
     set_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> ReviewHistoryEntry:
     """Create a normalized history entry from single requirement response."""
     return ReviewHistoryEntry(
@@ -184,6 +187,7 @@ def create_requirement_history_entry(
         jama_modified_date=jama_modified_date,
         duration_ms=response.duration_ms,
         set_id=set_id,
+        idempotency_key=idempotency_key,
     )
 
 

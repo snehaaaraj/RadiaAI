@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
-from azure.core.exceptions import ResourceNotFoundError
+from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
+from pydantic import ValidationError as PydanticValidationError
 
 from app.core.azure_clients import BlobStorageClient
 from app.core.exceptions import ValidationError
@@ -26,6 +28,9 @@ from radia_ai.features.jama_requirement_reviewer.models.review_history_models im
     ReviewSet,
     ReviewWorkflow,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +61,45 @@ class ReviewHistoryRepository:
     def _get(self, review_id: str) -> ReviewHistoryEntry | None:
         try:
             data = self._blob.download_blob(self._blob_name(review_id))
-        except (ResourceNotFoundError, Exception):
+        except ResourceNotFoundError:
             return None
         return ReviewHistoryEntry.model_validate_json(data)
+
+    def _get_with_etag(self, review_id: str) -> tuple[ReviewHistoryEntry | None, str | None]:
+        try:
+            data, etag = self._blob.download_blob_with_etag(self._blob_name(review_id))
+        except ResourceNotFoundError:
+            return None, None
+        return ReviewHistoryEntry.model_validate_json(data), etag
+
+    def _update(
+        self,
+        review_id: str,
+        owner_id: str | None,
+        transform: Callable[[ReviewHistoryEntry], ReviewHistoryEntry],
+    ) -> ReviewHistoryEntry:
+        for _ in range(5):
+            entry, etag = self._get_with_etag(review_id)
+            if entry is None or (owner_id is not None and entry.owner_id != owner_id):
+                raise ValidationError(
+                    "Review ID not found in history.",
+                    detail={"review_id": review_id},
+                )
+            updated_entry = transform(entry)
+            try:
+                self._blob.upload_blob_if_match(
+                    self._blob_name(review_id),
+                    updated_entry.model_dump_json().encode(),
+                    etag or "",
+                    content_type="application/json",
+                )
+                return updated_entry
+            except ResourceModifiedError:
+                continue
+        raise ValidationError(
+            "Review is being updated elsewhere. Please retry.",
+            detail={"review_id": review_id},
+        )
 
     # -- public API (unchanged signatures) -----------------------------------
 
@@ -78,7 +119,7 @@ class ReviewHistoryRepository:
             review_set: ReviewSet | None = ReviewSet.model_validate_json(
                 self._blob.download_blob(f"{_SET_BLOB_PREFIX}{set_id}.json")
             )
-        except (ResourceNotFoundError, Exception):
+        except ResourceNotFoundError:
             review_set = None
         # Another user's set is reported as missing so set ids cannot be probed.
         if review_set is None or (owner_id is not None and review_set.owner_id != owner_id):
@@ -144,7 +185,7 @@ class ReviewHistoryRepository:
             try:
                 data = self._blob.download_blob(blob_meta["name"])
                 entry = ReviewHistoryEntry.model_validate_json(data)
-            except Exception:
+            except (ResourceNotFoundError, PydanticValidationError):
                 logger.warning("skipping_corrupt_history_blob", extra={"blob": blob_meta["name"]})
                 continue
             if workflow is not None and entry.workflow != workflow:
@@ -156,6 +197,21 @@ class ReviewHistoryRepository:
             entries.append(entry)
         return entries
 
+    def find_by_idempotency_key(
+        self, owner_id: str, idempotency_key: str
+    ) -> ReviewHistoryEntry | None:
+        """Find a previously recorded requirement review for this caller and key."""
+        for blob_meta in self._blob.list_blobs(prefix=_BLOB_PREFIX):
+            try:
+                entry = ReviewHistoryEntry.model_validate_json(
+                    self._blob.download_blob(blob_meta["name"])
+                )
+            except (ResourceNotFoundError, PydanticValidationError):
+                continue
+            if entry.owner_id == owner_id and entry.idempotency_key == idempotency_key:
+                return entry
+        return None
+
     def apply_disposition(
         self,
         review_id: str,
@@ -163,31 +219,25 @@ class ReviewHistoryRepository:
         owner_id: str | None = None,
     ) -> ReviewHistoryEntry:
         """Record a disposition; ``owner_id`` restricts the update to that user's review."""
-        entry = self._get(review_id)
-        # Another user's review is reported as missing so review ids cannot be probed.
-        if entry is None or (owner_id is not None and entry.owner_id != owner_id):
-            raise ValidationError(
-                "Review ID not found in history.",
-                detail={"review_id": review_id},
-            )
+        def transform(entry: ReviewHistoryEntry) -> ReviewHistoryEntry:
+            if disposition.finding_index >= len(entry.findings):
+                raise ValidationError(
+                    "Finding index is out of range for this review.",
+                    detail={
+                        "review_id": review_id,
+                        "finding_index": disposition.finding_index,
+                        "finding_count": len(entry.findings),
+                    },
+                )
+            updated_dispositions = [
+                item
+                for item in entry.dispositions
+                if item.finding_index != disposition.finding_index
+            ]
+            updated_dispositions.append(disposition)
+            return entry.model_copy(update={"dispositions": updated_dispositions})
 
-        if disposition.finding_index >= len(entry.findings):
-            raise ValidationError(
-                "Finding index is out of range for this review.",
-                detail={
-                    "review_id": review_id,
-                    "finding_index": disposition.finding_index,
-                    "finding_count": len(entry.findings),
-                },
-            )
-
-        updated_dispositions = [
-            item for item in entry.dispositions if item.finding_index != disposition.finding_index
-        ]
-        updated_dispositions.append(disposition)
-        updated_entry = entry.model_copy(update={"dispositions": updated_dispositions})
-        self._put(updated_entry)
-        return updated_entry
+        return self._update(review_id, owner_id, transform)
 
     def apply_recommendation_decision(
         self,
@@ -196,23 +246,15 @@ class ReviewHistoryRepository:
         owner_id: str | None = None,
     ) -> ReviewHistoryEntry:
         """Record a decision on the final recommendation; ``owner_id`` restricts the update."""
-        entry = self._get(review_id)
-        # Another user's review is reported as missing so review ids cannot be probed.
-        if entry is None or (owner_id is not None and entry.owner_id != owner_id):
-            raise ValidationError(
-                "Review ID not found in history.",
-                detail={"review_id": review_id},
-            )
+        def transform(entry: ReviewHistoryEntry) -> ReviewHistoryEntry:
+            if entry.final_recommendation is None:
+                raise ValidationError(
+                    "This review has no final recommendation to decide on.",
+                    detail={"review_id": review_id},
+                )
+            return entry.model_copy(update={"recommendation_decision": decision})
 
-        if entry.final_recommendation is None:
-            raise ValidationError(
-                "This review has no final recommendation to decide on.",
-                detail={"review_id": review_id},
-            )
-
-        updated_entry = entry.model_copy(update={"recommendation_decision": decision})
-        self._put(updated_entry)
-        return updated_entry
+        return self._update(review_id, owner_id, transform)
 
     def get_entry(self, review_id: str, owner_id: str | None = None) -> ReviewHistoryEntry:
         """Return one entry; ``owner_id`` restricts lookup to that user's review."""
@@ -229,7 +271,8 @@ class ReviewHistoryRepository:
         self, review_id: str, record: JamaWriteRecord, owner_id: str | None = None
     ) -> ReviewHistoryEntry:
         """Record that the approved Description was written back to Jama."""
-        entry = self.get_entry(review_id, owner_id=owner_id)
-        updated_entry = entry.model_copy(update={"jama_write": record})
-        self._put(updated_entry)
-        return updated_entry
+        return self._update(
+            review_id,
+            owner_id,
+            lambda entry: entry.model_copy(update={"jama_write": record}),
+        )

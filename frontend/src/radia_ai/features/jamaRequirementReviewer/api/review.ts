@@ -26,12 +26,16 @@ const REQUIREMENT_REVIEW_TIMEOUT_MS = 230_000;
 export const REQUIREMENT_REVIEW_MAX_RUNTIME_MS = 260_000;
 
 export async function reviewRequirement(
-  payload: RequirementReviewInput
+  payload: RequirementReviewInput,
+  idempotencyKey?: string
 ): Promise<RequirementReviewResponse> {
   const { data } = await apiClient.post<APIResponse<RequirementReviewResponse>>(
     '/review/requirement',
     payload,
-    { timeout: REQUIREMENT_REVIEW_TIMEOUT_MS }
+    {
+      timeout: REQUIREMENT_REVIEW_TIMEOUT_MS,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    }
   );
   return data.data;
 }

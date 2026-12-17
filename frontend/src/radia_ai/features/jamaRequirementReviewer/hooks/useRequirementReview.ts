@@ -4,6 +4,6 @@ import type { RequirementReviewInput, RequirementReviewResponse } from '@/types/
 
 export function useRequirementReview() {
   return useMutation<RequirementReviewResponse, Error, RequirementReviewInput>({
-    mutationFn: reviewRequirement,
+    mutationFn: (payload) => reviewRequirement(payload),
   });
 }
