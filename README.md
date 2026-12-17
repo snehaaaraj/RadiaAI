@@ -26,8 +26,9 @@ and search key, so the same requirement can be selected and loaded again.
 The WindRunner Systems Engineering tool displays the bundled, dated engineering
 snapshot to authenticated Radia users. Its Violet status checks require the
 read-only MCP gateway and Violet access to be configured; they do not rebuild the
-snapshot. Jira status refresh is unavailable until per-user Atlassian OAuth is
-implemented. No shared Jira account is used by this tool.
+snapshot. Jira status refresh uses each user's own Atlassian account after
+the server is configured and the user connects in Settings; no shared Jira
+account is used. See [WindRunner Jira setup](docs/windrunner-atlassian.md).
 
 ---
 

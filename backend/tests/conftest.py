@@ -288,6 +288,12 @@ def _test_settings() -> AppSettings:
             "base_url": "",
             "credential_encryption_key": "",
         },
+        atlassian={
+            "client_id": "",
+            "client_secret": "",
+            "redirect_uri": "",
+            "credential_encryption_key": "",
+        },
         # Explicit so a developer's .env can never switch tests to real Entra auth.
         entra={"tenant_id": "", "client_id": "", "audience": ""},
         local_dev_user_roles=["Radia.Admin"],

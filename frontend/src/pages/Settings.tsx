@@ -28,6 +28,7 @@ import { HEADER_HEIGHT, ROUTES } from '@/utils/constants';
 import { SETTINGS_SECTION_IDS } from '@/utils/settingsSections';
 import { JamaAccountCard } from '@/radia_ai/features/jamaRequirementReviewer/components/JamaAccountCard';
 import { VioletAccountCard } from '@/components/VioletAccountCard';
+import { AtlassianAccountCard } from '@/components/AtlassianAccountCard';
 import { getSettingsSectionCardSx, settingsStyles } from './Settings.styles';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIngestDocuments } from '@/hooks/useIngestDocuments';
@@ -124,8 +125,8 @@ export default function Settings() {
             Settings
           </Typography>
           <Typography variant="body1" color="text.secondary">
-            Universal Radia AI settings for your Jama and Violet accounts, theme, startup behavior, and
-            notifications.
+            Universal Radia AI settings for your Jira, Jama, and Violet accounts, theme, startup behavior,
+            and notifications.
           </Typography>
         </Box>
       </motion.div>
@@ -175,22 +176,10 @@ export default function Settings() {
               <Box sx={settingsStyles.sectionHeader}>
                 <LinkIcon color="disabled" />
                 <Typography variant="h6" fontWeight={700}>
-                  Atlassian account (Jira &amp; Confluence)
+                  Atlassian Jira account
                 </Typography>
               </Box>
-              <Stack spacing={1.5} alignItems="flex-start">
-                <Typography variant="body2" color="text.secondary">
-                  Link your own Jira and Confluence account so Radia AI chat can look up your
-                  issues and pages using your own permissions, the same way Jama account linking
-                  works today.
-                </Typography>
-                <Button variant="outlined" disabled>
-                  Link Atlassian account
-                </Button>
-                <Typography variant="caption" color="text.secondary">
-                  Coming soon - this capability is not yet enabled.
-                </Typography>
-              </Stack>
+              <AtlassianAccountCard />
             </CardContent>
           </Card>
         </motion.div>

@@ -1,5 +1,8 @@
 # Authentication and authorization
 
+WindRunner's per-user Jira OAuth linking and API contract are documented in
+[WindRunner Atlassian account linking](windrunner-atlassian.md).
+
 Radia AI uses **Microsoft Entra ID single sign-on** for the app and **per-user
 linked Jama accounts** for everything that touches Jama. Every API endpoint is
 protected by default. Only the health probes and the Microsoft Graph webhook

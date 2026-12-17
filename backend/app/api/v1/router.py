@@ -30,6 +30,7 @@ from app.api.v1.endpoints import (
     standards,
     violet,
     windrunner,
+    windrunner_atlassian,
 )
 from app.core.security import require_admin, require_user
 
@@ -60,6 +61,12 @@ router.include_router(jama.router, prefix="/jama", tags=["Jama"], dependencies=_
 router.include_router(violet.router, prefix="/violet", tags=["Violet"], dependencies=_user)
 router.include_router(
     windrunner.router, prefix="/windrunner", tags=["WindRunner"], dependencies=_user
+)
+router.include_router(
+    windrunner_atlassian.router,
+    prefix="/windrunner/atlassian",
+    tags=["WindRunner Atlassian"],
+    dependencies=_user,
 )
 router.include_router(
     mcp_gateway.router, prefix="/mcp-gateway", tags=["MCP Gateway"], dependencies=_user

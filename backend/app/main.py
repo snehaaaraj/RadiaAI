@@ -24,6 +24,7 @@ from app.api.v1.router import router as v1_router
 from app.core.config import (
     ENTRA_REQUIRED_ENVIRONMENTS,
     AppSettings,
+    AtlassianSettings,
     AzureBlobSettings,
     AzureOpenAISettings,
     AzureSearchSettings,
@@ -101,6 +102,14 @@ def _default_settings() -> AppSettings:
             api_version="v1",
             timeout_seconds=20.0,
             verify_ssl=True,
+        ),
+        atlassian=AtlassianSettings.model_construct(
+            client_id="",
+            client_secret="",
+            redirect_uri="",
+            credential_encryption_key="",
+            credential_container_name="radia-user-secrets",
+            timeout_seconds=15.0,
         ),
     )
 
@@ -298,6 +307,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
                 "/violet/account",
                 "/violet/account/test",
                 "/mcp-gateway/tools/call",
+                "/windrunner/atlassian/oauth/callback",
             )
         ):
             errors = [

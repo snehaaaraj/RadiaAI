@@ -564,8 +564,7 @@ class BlobStorageClient:
         """Download a blob and return its current ETag for conditional updates."""
         blob_client = self._container_client.get_blob_client(blob_name)
         download = blob_client.download_blob()
-        properties = blob_client.get_blob_properties()
-        return download.readall(), str(properties.etag)
+        return download.readall(), str(download.properties.etag)
 
     def upload_blob_if_match(
         self,

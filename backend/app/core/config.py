@@ -8,6 +8,7 @@ environment (or a .env file during local development). Nothing is hardcoded here
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
+from urllib.parse import urlsplit
 
 from pydantic import AnyHttpUrl, Field, StringConstraints, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -70,6 +71,10 @@ def _sharepoint_settings_factory() -> "SharePointSettings":
 
 def _jama_settings_factory() -> "JamaSettings":
     return cast(JamaSettings, cast(Any, JamaSettings)())
+
+
+def _atlassian_settings_factory() -> "AtlassianSettings":
+    return cast(AtlassianSettings, cast(Any, AtlassianSettings)())
 
 
 def _skillz_settings_factory() -> "SkillzSettings":
@@ -335,6 +340,63 @@ class JamaSettings(BaseSettings):
     def token_url(self) -> str:
         """Return the OAuth token endpoint URL."""
         return f"{self.base_url.rstrip('/')}/rest/oauth/token"
+
+
+class AtlassianSettings(BaseSettings):
+    """OAuth 2.0 (3LO) app settings for per-user Jira Cloud linking."""
+
+    model_config = SettingsConfigDict(env_prefix="ATLASSIAN_", env_file=_ENV_FILE, extra="ignore")
+
+    client_id: str = ""
+    client_secret: str = ""
+    redirect_uri: str = Field(
+        default="",
+        description="Exact frontend Settings callback URL registered in the Atlassian developer console.",
+    )
+    credential_encryption_key: str = Field(
+        default="",
+        description=(
+            "Fernet key(s) encrypting per-user Atlassian access and refresh tokens. "
+            "Comma-separated keys support rotation; first encrypts, all decrypt."
+        ),
+    )
+    credential_container_name: str = Field(default="radia-user-secrets")
+    timeout_seconds: float = Field(default=15.0, ge=1.0, le=60.0)
+
+    @field_validator("redirect_uri")
+    @classmethod
+    def validate_redirect_urls(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlsplit(value)
+        local_host = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (
+            parsed.scheme not in {"https", "http"}
+            or not parsed.netloc
+            or (parsed.scheme != "https" and not local_host)
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+            or parsed.query
+            or parsed.path != "/settings/atlassian-callback"
+        ):
+            raise ValueError(
+                "must use /settings/atlassian-callback and HTTPS "
+                "(HTTP is allowed only on localhost)."
+            )
+        return value
+
+    @property
+    def is_linking_configured(self) -> bool:
+        return all(
+            value.strip()
+            for value in (
+                self.client_id,
+                self.client_secret,
+                self.redirect_uri,
+                self.credential_encryption_key,
+            )
+        )
 
 
 class MCPSettings(BaseSettings):
@@ -677,6 +739,7 @@ class AppSettings(BaseSettings):
     entra: EntraIDSettings = Field(default_factory=_entra_id_settings_factory)
     sharepoint: SharePointSettings = Field(default_factory=_sharepoint_settings_factory)
     jama: JamaSettings = Field(default_factory=_jama_settings_factory)
+    atlassian: AtlassianSettings = Field(default_factory=_atlassian_settings_factory)
     skillz: SkillzSettings = Field(default_factory=_skillz_settings_factory)
     mcp: MCPSettings = Field(default_factory=_mcp_settings_factory)
 
