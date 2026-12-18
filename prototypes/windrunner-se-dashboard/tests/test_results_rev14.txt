@@ -1,0 +1,235 @@
+PASS route #fn-3-1-1 renders — FN.3 Manage Aircraft Energy › FN.3.1 Manage Aircraft Electri
+PASS route #fn-3-1-2 renders — FN.3 Manage Aircraft Energy › FN.3.1 Manage Aircraft Electri
+PASS route #fn-7-9-1 renders — FN.7 Provide Emergency Services › FN.7.9 Provide Emergency P
+PASS route #fn-3-6-1 renders — FN.3 Manage Aircraft Energy › FN.3.6 Manage Auxiliary Power 
+PASS route #trace renders — Trace view  Pick a function group or a function  The trace f
+PASS route #system-eps renders — System  Electrical Power System (EPS)  Genesys S.1.1.6 · the
+PASS route #topics renders — Topics  Cut across functions by topic Behavior category Regu
+PASS route #dash renders — Where this page's data comes from Jama 2026-12-11 · click a 
+PASS route #aircraft renders — Aircraft  WindRunner aircraft: functions and interfaces  Air
+PASS route #n2 renders — Aircraft  WindRunner aircraft: functions and interfaces  Air
+PASS route #if-apu-eps renders — Lens EPS: this pair includes EPS. Open the EPS workspace · C
+PASS route #system-afs renders — System  Airframe Structures (AFS)  Genesys S.1.1.1 · the air
+PASS route #checks renders — Checks  What disagrees across the sources  Every failing pai
+PASS route #phases renders — Flight phases and use cases Show phases for All functions FN
+PASS route #phases-ga renders — Flight phases and use cases Show phases for All functions FN
+PASS route #alloc renders — Aircraft  WindRunner aircraft: functions and interfaces  Air
+PASS route #fn-3-1-1-dec renders — Lens AFS: FN.3.1.1 does not allocate to AFS; it allocates to
+PASS route # renders — Where this page's data comes from Jama 2026-12-11 · click a 
+PASS layout stable FN.3.1.1 @1680px — 0 shifts in 84 checks
+PASS layout stable FN.3.1.1 @1100px — 0 shifts in 72 checks
+PASS layout stable FN.3.1.2 @1680px — 0 shifts in 102 checks
+PASS layout stable FN.3.1.2 @1100px — 0 shifts in 95 checks
+PASS layout stable FN.7.9.1 @1680px — 0 shifts in 106 checks
+PASS layout stable FN.7.9.1 @1100px — 0 shifts in 99 checks
+PASS trace selection stays pinned
+PASS Jama link popup
+PASS JASC definition popup
+PASS nav search — 3 of 106 functions
+PASS system filter AFS — 34 of 106 functions
+PASS N2 hover stable @1680px — 0 shifts in 120 hovers
+PASS N2 hover stable @1100px — 0 shifts in 120 hovers
+PASS N2 cell selection persists — pinned True, after return True
+PASS N2 double-click opens the interface page — http://localhost:8772/index.html#if-apu-eps
+PASS layout stable on #dash hover — 0 shifts
+PASS layout stable on #if-apu-eps hover — 0 shifts
+PASS no horizontal overflow at 390 px #dash — scrollWidth 390
+PASS no horizontal overflow at 390 px #aircraft — scrollWidth 390
+PASS no horizontal overflow at 390 px #if-apu-eps — scrollWidth 390
+PASS no horizontal overflow at 390 px #system-eps — scrollWidth 390
+PASS no horizontal overflow at 390 px #checks — scrollWidth 390
+PASS navigator click filters #aircraft — rows 445 -> 182, url /index.html#aircraft
+PASS clear filter #aircraft
+PASS navigator click filters #system-eps — rows 91 -> 80, url ndex.html#system-eps
+PASS clear filter #system-eps
+PASS navigator click filters #dash — rows 57 -> 46, url 8772/index.html#dash
+PASS clear filter #dash
+PASS navigator click filters #checks — rows 388 -> 159, url 72/index.html#checks
+PASS clear filter #checks
+PASS navigator click on a function page opens that function — /index.html#fn-3-1-2
+PASS header and breadcrumb stay on screen when scrolled
+PASS figures let the wheel scroll the page
+PASS breadcrumb names the group path — Dashboard
+›
+FN.3 Manage Aircraft Energy
+›
+FN.3.1 Manage Aircraft Electrical Power
+›
+FN.3.1.1 Generate Electrical Power
+PASS deep link opens the IDEF0 section and the ribbon marks it — top 137, current idef
+PASS IDEF0 inputs and outputs carry source or destination function IDs — 7 labels
+PASS decomposition draws the Genesys lower functions of FN.3.1.1 — 7 boxes
+PASS decomposition flow filter hides outputs — 0 outputs left
+PASS decomposition box hover shows its Items
+PASS flight phase cell shows the AUA summary
+PASS detail sections render for #fn-1-1-1 (trace, IDEF0, behaviors, requirements)
+PASS detail sections render for #fn-2-3-1 (trace, IDEF0, behaviors, requirements)
+PASS detail sections render for #fn-5-9-1 (trace, IDEF0, behaviors, requirements)
+PASS detail sections render for #fn-8-4-3 (trace, IDEF0, behaviors, requirements)
+PASS mission profile: phases clickable, detail opens — 16 bands
+PASS layout stable on #phases hover — 0 shifts
+PASS allocation table lists every ACF — 106 rows
+PASS system element table shows functional equipment and components
+PASS associated-function gaps drawn in red
+PASS open-page icon in the function list opens the page — .html#fn-3-1-2
+PASS no horizontal overflow at 390 px #phases — scrollWidth 390
+PASS no horizontal overflow at 390 px #alloc — scrollWidth 390
+PASS no horizontal overflow at 390 px #fn-2-3-1 — scrollWidth 390
+PASS no horizontal overflow at 390 px — scrollWidth 390
+PASS figures fit their box @1180px #fn-3-1-1 — 0 wider than the box
+PASS figures fit their box @1180px #fn-2-1-1 — 0 wider than the box
+PASS figures fit their box @1180px #trace — 0 wider than the box
+PASS figures fit their box @1180px #phases — 0 wider than the box
+PASS top bar is one row @1180px — 60px
+PASS section ribbon on one line @1180px — 0px spread
+PASS figures fit their box @1440px #fn-3-1-1 — 0 wider than the box
+PASS figures fit their box @1440px #fn-2-1-1 — 0 wider than the box
+PASS figures fit their box @1440px #trace — 0 wider than the box
+PASS figures fit their box @1440px #phases — 0 wider than the box
+PASS top bar is one row @1440px — 60px
+PASS section ribbon on one line @1440px — 0px spread
+PASS figures fit their box @1920px #fn-3-1-1 — 0 wider than the box
+PASS figures fit their box @1920px #fn-2-1-1 — 0 wider than the box
+PASS figures fit their box @1920px #trace — 0 wider than the box
+PASS figures fit their box @1920px #phases — 0 wider than the box
+PASS top bar is one row @1920px — 60px
+PASS section ribbon on one line @1920px — 0px spread
+PASS wide tables sit in a scroll box with a reachable scrollbar #dash — 0 boxes without one
+PASS wide tables sit in a scroll box with a reachable scrollbar #aircraft — 0 boxes without one
+PASS wide tables sit in a scroll box with a reachable scrollbar #system-eps — 0 boxes without one
+PASS wide tables sit in a scroll box with a reachable scrollbar #alloc — 0 boxes without one
+PASS wide tables sit in a scroll box with a reachable scrollbar #checks — 0 boxes without one
+PASS trace figure is one Tab stop — 1 stops
+PASS arrow keys move through the trace figure — F:FN.3.1.1 -> B:FN.3.1.1:01
+PASS Esc releases a pinned trace selection
+PASS first Tab reaches the skip link
+PASS skip link moves focus to the content — .html#dash
+PASS N2 matrix is one Tab stop — 1 stops
+PASS lens re-renders the Dashboard
+PASS System tab opens the lens system — ml#system-fuel
+PASS picking a system on the System page sets the lens
+PASS Checks follows the lens
+PASS clearing the lens clears the Checks system
+PASS a Checks count filters the list to that kind — 20 -> 1 groups
+PASS Gaps only hides fully passing functions — 144 -> 122 rows shown
+PASS Topics states its scope
+PASS Behavior category lists catalog functions — 96 functions
+PASS no-match message offers Clear search
+PASS Clear search restores the list
+PASS function list starts collapsed under 900 px
+PASS top bar has no Allocation tab
+PASS #alloc opens Aircraft with Allocation between Functions and the N2 — l#aircraft-alloc
+PASS #aircraft-alloc scrolls to the Allocation section — top 105
+PASS Aircraft allocation shows aircraft functions → systems only
+PASS Phases without a function shows every ACF in the matrix
+PASS picking a function on Phases adds its phase table and shades the profile — 15 rows, 15 bands
+PASS the function filter bar shows on Phases
+PASS Phases matrix narrows to the function and its handoff and associated functions — 6 rows
+PASS phase-table notes land on their phase rows — STAT Static*-not operational in this phase; see the note[65]will be handled by F
+PASS Show all restores every ACF in the matrix
+PASS a phase row opens the function in that phase — FN.3.1.1 in CRS Cruise
+PASS layout stable on #phases hover with a function picked — 0 shifts
+PASS clearing the filter returns Phases to all functions
+PASS top bar shows "Data snapshot as of" and a Pull latest data button — Data snapshot as of 2026-12-11 | 14:35 MST
+PASS dashboard has the orientation map with linked boxes
+PASS AMMP wire chart: one line per thread, ARR 1 state outlined
+PASS state markers use the Maturity State table colours — ['rgb(171, 245, 209)', 'rgb(179, 245, 255)', 'rgb(255, 189, 173)', 'rgb(255, 250, 230)', 'rgb(76, 154, 255)']
+PASS hovering a state shows its detail line
+PASS fix order shows four tiers and a queue
+PASS queue starts at the highest open tier — 2 · Aircraft requirements
+PASS dashboard intro text is one line (details collapsed) — 0 multi-line intros
+PASS no Preliminary target left on the dashboard
+PASS Priority count opens an in-page list of item links that survive the Jama sign-in redirect — ['https://radia.jamacloud.com/perspective.req#/items/593848?projectId=46', 'https://radia.jamacloud.com/perspective.req#/items/593849?projectId=46']
+PASS Escape closes the item list
+PASS recycled FN.7.2.6 (WR-ACF-558) is gone from the page data
+PASS AR3 counts in tier 2
+PASS failing counts in the criteria table link to the items to fix — 21 links
+PASS interface section links the 06 thread by title — ['https://radiainc.atlassian.net/wiki/spaces/SEI/pages/851738625']
+PASS hiding crew, ground, environment also filters the pair list under the N2 — 135 -> 90 rows
+PASS System N2 rows are inputs, outputs and Not on a Link — ['AMS inputs', 'AMS outputs', 'Not on a Link']
+PASS System N2 cells stay on the System page and pick out the pair row — #system-ams-pr-apu
+PASS System page carries the system functions → elements allocation
+PASS no "three detail functions" notes remain
+PASS Trace page picks any functional subgroup (navigator-driven)
+PASS interface page draws the Genesys relationship pattern for the pair
+PASS Topics follow the System lens (behavior list limited to the lens functions) — 1 listed, 34 in lens
+PASS fix order follows the lens — Fix order: top down
+1 functions in scope (lens AMS, filter FN.5.9 (group)) · 1 with an open tier
+PASS IF-001 drill-down hidden until its link is opened
+PASS Drill-down link opens the IF-001 pane and offers Close
+PASS Control Model shows the 7 Prototype = Yes rows by default — 7
+PASS "Show all" lists every row on the WtF sheet — 51
+PASS relationship graph and RASCI table drawn
+PASS interface elements table has the 10 Wing ↔ Fuselage elements
+PASS Close hides the drill-down again
+PASS no WRI reference anywhere in the page or its data
+PASS AR3 fails only where an ACR lacks both Rationale and a PLR
+PASS truncated trace boxes carry their full text — 68 boxes
+PASS hover shows the whole box text in a local tooltip and still fills the right pane — FN.5.9.1Provide Flight Deck Central Alerting and Status Indications
+PASS tooltip hides on leave
+PASS keyboard focus also shows the tooltip
+PASS function-page trace figure gets the same tooltip
+PASS AMMP wire shows 5 threads incl. 02 SLD, 03 AAD, 03 SAD — 5
+PASS system maturity table lists every system row in sysmat.json — 15
+PASS thread header row is visible (not covered by the metric row) — [82, 82, 82, 82, 82, 82, 82]
+PASS sysmat.json carries a metric registry with ids, thread keys and definitions
+PASS agents.md served and linked from <head>
+PASS readiness table has one column per AMMP thread — 7 vs 5+2
+PASS pie has one slice per top-level system
+PASS hover on a slice or key entry shows that system's thread status — Electrical Power System (EPS): Not ready
+Not met 02 Aircraft / Fuel System (FUEL): Not ready
+Not met 02
+PASS pie detail box keeps its height
+PASS ARR 1 mode greys threads with nothing due; next-state mode judges every thread — 60 0
+PASS cell drill-down lists the 34 AFS functions and closes on Escape
+PASS lower-level rows with nothing in scope are not shown as ready
+PASS All systems on a System page opens the all-systems view
+PASS setting the lens from the all-systems view opens that workspace
+PASS flight phases matrix follows the lens — 15 106
+PASS function page states the lens relation
+PASS function page updates when the lens changes
+PASS pair page states the lens relation
+PASS pair page answers the navigator filter
+PASS Regulation topic links the ACP and SSCP containers in Jama — ['https://radia.jamacloud.com/perspective.req#/containers/504718?projectId=78', 'https://radia.jamacloud.com/perspective.req#/containers/504726?projectId=78']
+PASS dashboard rows are the SOS ALLOCATIONS top-level systems only — ['AFS', 'AMS', 'APU', 'RAT', 'AVIO', 'EPS', 'FPS', 'FCS', 'FUEL', 'HLS', 'HPS', 'IRPS', 'IPPS', 'LAND', 'LIGHT']
+PASS SLD-M1 row of the drill-down carries the duplicate-number note
+PASS thread cells are bars
+PASS System lens AFS leaves only the AFS row — ['AFS']
+PASS lens on a system outside the SOS top level explains the empty panel
+PASS System page breaks AMS into its lower-level systems — ['BAMS', 'ECS', 'WAIS', 'OXYGEN']
+PASS check IDs in the drill-down link to the register — 8
+PASS a check-ID link opens the register at that ID
+PASS register defines every FD/FX/AR/VV/SF/X/metric/RULE ID — 48
+PASS JASC tab links the FAA JASC code table and the WindRunner JASC Code Table.xlsx
+PASS clicking FN.2.3 filters the page to its 4 functions — Filtered to FN.2.3 Manage Aircraft Velocity
+4 aircraft functions: FN.2.3.1, FN.2.3.2, FN.2.3.3, FN.2.3.4 · 6 interface p
+PASS group heading shows as selected and expanded
+PASS Trace follows the navigator group (no Function set selector) — 4
+PASS flight-phase matrix narrows to the group — 4
+PASS level-1 heading FN.2 filters to all 14 functions
+PASS clicking the heading again clears the filter
+PASS caret only expands or collapses, no filter
+PASS register row FD4 shows open count with a fix link
+PASS Jama search link uses the grouped documentKey:(...) form — ['https://radia.jamacloud.com/perspective.req?projectId=46#/search?term=documentKey:("WR-ACFD-562" OR "WR-ACFD-599" OR "WR-ACFD-1835" OR "WR-ACFD-1836")&project
+PASS more than 200 keys gives one Jama search link per 200 — 2
+PASS pair-check open count filters the Checks list to that check
+PASS data-source figure shows aircraft and system levels with tool zones
+PASS figure links Genesys to the ACFD, not a requirements flow
+PASS snapshot is the 2026-12-11 Jama refresh
+PASS FD2 has no open functions after the CP Priority tags
+PASS no .json file names in page text — []
+PASS live-check tooltip names the Violetgov MCP connector — Compares this snapshot with the Violet index of Jama and Genesys through your Violetgov MCP connector (2 calls): status 
+PASS Retrieve Current Data calls Violetgov MCP exploreEntities twice — [['Violetgov MCP', 'exploreEntities'], ['Violetgov MCP', 'exploreEntities']]
+PASS live check renders the Violet result, not a connector error — Violet index, latest Jama sync 2026-12-14:
+Status changes: WR-ACF-321: Ready for Stakeholder Review → Draft
+New items na
+PASS Pull latest data calls Atlassian and Violetgov MCP — [['Atlassian', 'searchJiraIssuesUsingJql'], ['Violetgov MCP', 'exploreEntities']]
+PASS Pull latest data reports the ACF read, no Violet error — Pulled 2026-12-15 11:27
+
+Jira: 0 issues read; 0 changes applied
+
+Violet (Jama ACF): 1 ACFs read, latest Violet sync 2026-12-14; 1 status changes applied: FN.3.1
+PASS page code no longer names the old "VioletGov" server (data provenance lines excepted)
+PASS no page errors with the connector stub
+PASS no page errors overall
+218/218 checks passed
